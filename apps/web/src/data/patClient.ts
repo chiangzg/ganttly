@@ -9,6 +9,8 @@ import {
   type CreatePatRequest,
   type CreatePatResponse,
   type PatSummary,
+  type RefreshPatRequest,
+  type RefreshPatResponse,
 } from '@ganttly/api-contract';
 import { createHttpClient, type HttpClient } from './httpClient';
 import { officialInstance } from '@/store/useInstanceStore';
@@ -42,6 +44,22 @@ export async function revokePat(patId: string): Promise<void> {
   await client().request<void>(`/api/v1/me/tokens/${patId}`, {
     method: 'DELETE',
   });
+}
+
+/**
+ * Extend a token's expiry (server default TTL from now, or an explicit
+ * `expiresAt`). The token value is unchanged, so configured MCP clients keep
+ * working — this is the recovery path for expired tokens.
+ */
+export async function refreshPat(
+  patId: string,
+  params: RefreshPatRequest = {},
+): Promise<PatSummary> {
+  const res = await client().request<RefreshPatResponse>(`/api/v1/me/tokens/${patId}/refresh`, {
+    method: 'POST',
+    body: params,
+  });
+  return res.data.pat;
 }
 
 /** Re-exported for UI consumers. */

@@ -6,14 +6,25 @@
  * Requires an authenticated session on the official instance; unauthenticated
  * visitors are prompted to connect.
  */
-import { KeyRound, LoaderCircle, LogIn, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, LoaderCircle, LogIn, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { PatSummary } from '@ganttly/api-contract';
-import { listPats, revokePat } from '@/data/patClient';
+import { listPats, refreshPat, revokePat } from '@/data/patClient';
 import { RemoteError } from '@/data/remoteErrors';
 import { useAuthStore } from '@/store/useAuthStore';
 import { officialInstance } from '@/store/useInstanceStore';
 import { CreatePatDialog } from './CreatePatDialog';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Expiry badge state: already expired, or expiring within a week. */
+function expiryState(pat: PatSummary): { kind: 'expired' } | { kind: 'soon'; days: number } | null {
+  if (pat.expiresAt === null) return null;
+  const remaining = new Date(pat.expiresAt).getTime() - Date.now();
+  if (remaining <= 0) return { kind: 'expired' };
+  const days = Math.ceil(remaining / DAY_MS);
+  if (days <= 7) return { kind: 'soon', days };
+  return null;
+}
 
 export function PatSettings() {
   const instance = officialInstance();
@@ -25,6 +36,7 @@ export function PatSettings() {
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
 
   // Ensure auth status is known before deciding to prompt for login.
   useEffect(() => {
@@ -86,6 +98,18 @@ export function PatSettings() {
     }
   };
 
+  const handleRefresh = async (patId: string) => {
+    setRefreshingId(patId);
+    try {
+      await refreshPat(patId);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '刷新失败');
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
       <header className="mb-5 flex items-center justify-between">
@@ -116,52 +140,82 @@ export function PatSettings() {
         </div>
       ) : tokens && tokens.length > 0 ? (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-          {tokens.map((pat) => (
-            <li key={pat.id} className="flex items-center justify-between px-3 py-2.5">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{pat.name}</span>
-                  {pat.revokedAt && (
-                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                      已撤销
-                    </span>
-                  )}
+          {tokens.map((pat) => {
+            const expiry = expiryState(pat);
+            return (
+              <li key={pat.id} className="flex items-center justify-between px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium">{pat.name}</span>
+                    {pat.revokedAt && (
+                      <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                        已撤销
+                      </span>
+                    )}
+                    {expiry?.kind === 'expired' && (
+                      <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] text-red-700 dark:bg-red-950 dark:text-red-300">
+                        已过期
+                      </span>
+                    )}
+                    {expiry?.kind === 'soon' && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                        {expiry.days} 天后过期
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>{pat.tokenPrefix}…</span>
+                    <span>·</span>
+                    <span>{pat.scopes.join(', ')}</span>
+                    {pat.expiresAt && (
+                      <>
+                        <span>·</span>
+                        <span>过期 {new Date(pat.expiresAt).toLocaleDateString()}</span>
+                      </>
+                    )}
+                    {pat.lastUsedAt && (
+                      <>
+                        <span>·</span>
+                        <span>最近使用 {new Date(pat.lastUsedAt).toLocaleDateString()}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>{pat.tokenPrefix}…</span>
-                  <span>·</span>
-                  <span>{pat.scopes.join(', ')}</span>
-                  {pat.expiresAt && (
-                    <>
-                      <span>·</span>
-                      <span>过期 {new Date(pat.expiresAt).toLocaleDateString()}</span>
-                    </>
-                  )}
-                  {pat.lastUsedAt && (
-                    <>
-                      <span>·</span>
-                      <span>最近使用 {new Date(pat.lastUsedAt).toLocaleDateString()}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              {!pat.revokedAt && (
-                <button
-                  type="button"
-                  onClick={() => void handleRevoke(pat.id)}
-                  disabled={revokingId === pat.id}
-                  title="撤销"
-                  className="ml-2 inline-flex shrink-0 items-center rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950"
-                >
-                  {revokingId === pat.id ? (
-                    <LoaderCircle size={15} className="animate-spin" />
-                  ) : (
-                    <Trash2 size={15} />
-                  )}
-                </button>
-              )}
-            </li>
-          ))}
+                {!pat.revokedAt && (
+                  <div className="ml-2 flex shrink-0 items-center">
+                    {pat.expiresAt !== null && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRefresh(pat.id)}
+                        disabled={refreshingId === pat.id}
+                        title="刷新有效期（令牌值不变，重新续期）"
+                        className="inline-flex items-center rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        {refreshingId === pat.id ? (
+                          <LoaderCircle size={15} className="animate-spin" />
+                        ) : (
+                          <RefreshCw size={15} />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleRevoke(pat.id)}
+                      disabled={revokingId === pat.id}
+                      title="撤销"
+                      className="inline-flex items-center rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-950"
+                    >
+                      {revokingId === pat.id ? (
+                        <LoaderCircle size={15} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={15} />
+                      )}
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         tokens && (

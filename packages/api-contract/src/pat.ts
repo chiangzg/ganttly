@@ -37,7 +37,7 @@ export const createPatRequestSchema = z.object({
   workspaceId: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),
   scopes: z.array(patScopeSchema).min(1),
-  /** ISO 8601 timestamp; omitted = no expiry. */
+  /** ISO 8601 timestamp; omitted = server default TTL (90 days). */
   expiresAt: z.string().datetime().optional(),
 });
 export type CreatePatRequest = z.infer<typeof createPatRequestSchema>;
@@ -71,5 +71,21 @@ export interface PatSummary {
  */
 export interface CreatePatResponse {
   token: string;
+  pat: PatSummary;
+}
+
+/**
+ * Refresh (extend) a PAT's validity without changing its value: only
+ * `expiresAt` moves, so MCP clients keep their configured credential and need
+ * no re-provisioning. This is the recovery path for expired tokens.
+ */
+export const refreshPatRequestSchema = z.object({
+  /** ISO 8601 timestamp; omitted = restart the server default TTL from now. */
+  expiresAt: z.string().datetime().optional(),
+});
+export type RefreshPatRequest = z.infer<typeof refreshPatRequestSchema>;
+
+/** Response of `POST /me/tokens/:patId/refresh`; never carries secrets. */
+export interface RefreshPatResponse {
   pat: PatSummary;
 }

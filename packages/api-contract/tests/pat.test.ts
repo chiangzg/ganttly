@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createPatRequestSchema, MCP_SCOPES, patScopeSchema } from '../src';
+import {
+  createPatRequestSchema,
+  MCP_SCOPES,
+  patScopeSchema,
+  refreshPatRequestSchema,
+} from '../src';
 
 describe('MCP_SCOPES', () => {
   it('exposes the fixed four scope values', () => {
@@ -64,5 +69,21 @@ describe('createPatRequestSchema', () => {
         expiresAt: '2026-12-31',
       }),
     ).toThrow();
+  });
+});
+
+describe('refreshPatRequestSchema', () => {
+  it('accepts an empty body (server default TTL applies)', () => {
+    const parsed = refreshPatRequestSchema.parse({});
+    expect(parsed.expiresAt).toBeUndefined();
+  });
+
+  it('accepts an explicit future expiry', () => {
+    const parsed = refreshPatRequestSchema.parse({ expiresAt: '2027-01-01T00:00:00Z' });
+    expect(parsed.expiresAt).toBe('2027-01-01T00:00:00Z');
+  });
+
+  it('rejects a non-ISO datetime for expiresAt', () => {
+    expect(() => refreshPatRequestSchema.parse({ expiresAt: '2027-01-01' })).toThrow();
   });
 });

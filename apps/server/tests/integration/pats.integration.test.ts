@@ -113,6 +113,83 @@ describe.skipIf(!dbUrl)('PAT management integration', () => {
     expect(principal).toBeNull();
   });
 
+  // --- validity refresh (recovery path for expired tokens) -------------------
+  it('revives an expired token by refreshing its expiry (value unchanged)', async () => {
+    const { token, id } = await createPat({
+      name: 'refresh-expired',
+      expiresAt: '2000-01-01T00:00:00Z',
+    });
+    expect(await resolvePatPrincipal(app.db, `Bearer ${token}`, DEV_TOKEN_PEPPER)).toBeNull();
+
+    const res = await authed({
+      method: 'POST',
+      url: `/api/v1/me/tokens/${id}/refresh`,
+      payload: {},
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { pat: { expiresAt: string; tokenPrefix: string } };
+    // A full default-TTL window restarted from now (default 90 days).
+    const expiresMs = new Date(body.pat.expiresAt).getTime();
+    expect(expiresMs).toBeGreaterThan(Date.now() + 89 * 86_400_000);
+    expect(expiresMs).toBeLessThan(Date.now() + 91 * 86_400_000);
+    // The same credential authenticates again — no client reconfiguration.
+    const principal = await resolvePatPrincipal(app.db, `Bearer ${token}`, DEV_TOKEN_PEPPER);
+    expect(principal).not.toBeNull();
+    expect(principal?.userId).toBe(session.userId);
+  });
+
+  it('refresh honors an explicit future expiresAt', async () => {
+    const { id } = await createPat({ name: 'refresh-explicit' });
+    const res = await authed({
+      method: 'POST',
+      url: `/api/v1/me/tokens/${id}/refresh`,
+      payload: { expiresAt: '2027-06-01T00:00:00Z' },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { pat: { expiresAt: string } };
+    // timestamptz round-trips with explicit milliseconds; compare instants.
+    expect(new Date(body.pat.expiresAt).getTime()).toBe(new Date('2027-06-01T00:00:00Z').getTime());
+  });
+
+  it('rejects refreshing to a past expiry (422)', async () => {
+    const { id } = await createPat({ name: 'refresh-past' });
+    const res = await authed({
+      method: 'POST',
+      url: `/api/v1/me/tokens/${id}/refresh`,
+      payload: { expiresAt: '2000-01-01T00:00:00Z' },
+    });
+    expect(res.statusCode).toBe(422);
+  });
+
+  it('treats a revoked token as gone when refreshing (404)', async () => {
+    const { id } = await createPat({ name: 'refresh-revoked' });
+    const revoke = await authed({ method: 'DELETE', url: `/api/v1/me/tokens/${id}` });
+    expect(revoke.statusCode).toBe(204);
+    const res = await authed({
+      method: 'POST',
+      url: `/api/v1/me/tokens/${id}/refresh`,
+      payload: {},
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('forbids refreshing another user token (404, no existence leak)', async () => {
+    const { id } = await createPat({ name: 'refresh-cross-user' });
+    const other = await devLogin(app, 'dev-user-refresh-other'); // a different user
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/me/tokens/${id}/refresh`,
+      headers: { cookie: `ganttly_session=${other.cookie}` },
+      payload: {},
+    });
+    expect(res.statusCode).toBe(404);
+    // The owner's token is untouched.
+    const listed = await authed({ method: 'GET', url: '/api/v1/me/tokens' });
+    const body = listed.json() as { tokens: { id: string; expiresAt: string | null }[] };
+    const row = body.tokens.find((t) => t.id === id);
+    expect(row?.expiresAt).not.toBeNull();
+  });
+
   it('returns null for a bogus bearer header', async () => {
     const principal = await resolvePatPrincipal(
       app.db,
