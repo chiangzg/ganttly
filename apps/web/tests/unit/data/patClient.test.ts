@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError, ValidationFailedError } from '@/data/remoteErrors';
-import { createPat, listPats, resetPatClient, revokePat } from '@/data/patClient';
+import { createPat, listPats, resetPatClient, refreshPat, revokePat } from '@/data/patClient';
 
 function mockResponse(body: unknown, init: { status?: number } = {}): Response {
   const status = init.status ?? 200;
@@ -74,6 +74,28 @@ describe('patClient', () => {
     const call = fetchSpy.mock.calls[0]!;
     expect(call[0]).toContain('/api/v1/me/tokens/pat_1');
     expect((call[1] as RequestInit).method).toBe('DELETE');
+  });
+
+  it('refreshPat POSTs to the refresh endpoint and unwraps the { pat } envelope', async () => {
+    fetchSpy.mockResolvedValue(
+      mockResponse({
+        pat: {
+          id: 'pat_1',
+          name: 'A',
+          tokenPrefix: 'pat_a',
+          scopes: ['project:read'],
+          expiresAt: '2027-03-01T00:00:00Z',
+          lastUsedAt: null,
+          revokedAt: null,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
+    const pat = await refreshPat('pat_1');
+    expect(pat.expiresAt).toBe('2027-03-01T00:00:00Z');
+    const call = fetchSpy.mock.calls[0]!;
+    expect(call[0]).toContain('/api/v1/me/tokens/pat_1/refresh');
+    expect((call[1] as RequestInit).method).toBe('POST');
   });
 
   it('maps a 401 to AuthRequiredError', async () => {

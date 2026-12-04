@@ -1,14 +1,19 @@
 /**
  * PAT management routes (spec §8.3), mounted under `/api/v1`:
- *   POST   /me/tokens        create a PAT (returns plaintext once)
- *   GET    /me/tokens        list the caller's tokens (no secrets)
- *   DELETE /me/tokens/:patId revoke a token
+ *   POST   /me/tokens                 create a PAT (returns plaintext once)
+ *   GET    /me/tokens                 list the caller's tokens (no secrets)
+ *   DELETE /me/tokens/:patId          revoke a token
+ *   POST   /me/tokens/:patId/refresh  extend a token's expiry (value unchanged)
  *
  * These routes are authenticated by the Web session cookie (the user manages
  * their own tokens from the settings UI). MCP callers never reach here — they
  * authenticate with a Bearer PAT against `/mcp` instead.
  */
-import { ApiErrorCode, createPatRequestSchema } from '@ganttly/api-contract';
+import {
+  ApiErrorCode,
+  createPatRequestSchema,
+  refreshPatRequestSchema,
+} from '@ganttly/api-contract';
 import type { z } from 'zod';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { AppConfig } from '../config';
@@ -68,5 +73,14 @@ export const patRoutes: FastifyPluginAsync<PatRoutesOptions> = async (
     const { patId } = request.params as { patId: string };
     await service().revokePat(principal.userId, patId);
     return reply.code(204).send();
+  });
+
+  // --- POST /me/tokens/:patId/refresh ---------------------------------------
+  app.post('/me/tokens/:patId/refresh', async (request, reply) => {
+    const principal = requirePrincipal(request);
+    const { patId } = request.params as { patId: string };
+    const body = parseBody(refreshPatRequestSchema, request.body ?? {});
+    const pat = await service().refreshPat(principal.userId, patId, body, config.patDefaultTtlDays);
+    return reply.send({ pat });
   });
 };

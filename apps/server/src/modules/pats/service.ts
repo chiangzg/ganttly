@@ -6,8 +6,12 @@
  * Only the short prefix and hash are ever written to the database — the
  * plaintext is returned exactly once from {@link createPat} and then forgotten.
  */
-import { and, desc, eq } from 'drizzle-orm';
-import { type CreatePatRequest, type PatSummary } from '@ganttly/api-contract';
+import { and, desc, eq, isNull } from 'drizzle-orm';
+import {
+  type CreatePatRequest,
+  type PatSummary,
+  type RefreshPatRequest,
+} from '@ganttly/api-contract';
 import { newPersonalAccessTokenId } from '../../id';
 import type { Db } from '../../db/client';
 import { personalAccessTokens, projects } from '../../db/schema';
@@ -153,5 +157,45 @@ export class PatApplicationService {
     if (updated.length === 0) {
       throw new HttpError(ApiErrorCode.NOT_FOUND, 'Token not found');
     }
+  }
+
+  /**
+   * Refresh (extend) a token's validity without changing its value: the same
+   * `pat_…` credential keeps authenticating, so MCP clients need no
+   * reconfiguration — the recovery path for expired tokens. A full default-TTL
+   * window is restarted from now, unless an explicit future `expiresAt` is
+   * given. Revoked tokens are treated as gone (NOT_FOUND, like {@link
+   * revokePat}'s no-leak rule); only the owner may refresh.
+   */
+  async refreshPat(
+    userId: string,
+    patId: string,
+    params: RefreshPatRequest,
+    defaultTtlDays: number,
+  ): Promise<PatSummary> {
+    const now = new Date();
+    const expiresAt =
+      params.expiresAt !== undefined
+        ? new Date(params.expiresAt)
+        : new Date(now.getTime() + defaultTtlDays * 24 * 60 * 60 * 1000);
+    if (expiresAt.getTime() <= now.getTime()) {
+      throw new HttpError(ApiErrorCode.VALIDATION_FAILED, 'Expiry must be in the future');
+    }
+    const updated = await this.db
+      .update(personalAccessTokens)
+      .set({ expiresAt })
+      .where(
+        and(
+          eq(personalAccessTokens.id, patId),
+          eq(personalAccessTokens.userId, userId),
+          isNull(personalAccessTokens.revokedAt),
+        ),
+      )
+      .returning();
+    const row = updated[0];
+    if (!row) {
+      throw new HttpError(ApiErrorCode.NOT_FOUND, 'Token not found');
+    }
+    return toSummary(row as PatRow);
   }
 }
