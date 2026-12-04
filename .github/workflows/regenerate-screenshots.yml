@@ -40,7 +40,11 @@ jobs:
         run: pnpm --filter @ganttly/web exec playwright install --with-deps chromium
 
       - name: Update screenshot baselines
-        run: pnpm --filter @ganttly/web exec playwright test --update-snapshots
+        # Must go through the test:e2e script (not raw `playwright test`) so the
+        # pretest:e2e hook rebuilds with VITE_E2E=1 — otherwise preview serves
+        # the plain build, every test hangs on the empty project centre and the
+        # job times out (same trap as e2e-build-env).
+        run: pnpm --filter @ganttly/web test:e2e -- --update-snapshots
 
       - name: Create PR with updated baselines
         uses: peter-evans/create-pull-request@v7
