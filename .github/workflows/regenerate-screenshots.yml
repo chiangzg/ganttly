@@ -11,6 +11,13 @@ name: Regenerate screenshot baselines
 on:
   workflow_dispatch:
 
+# The repo's default GITHUB_TOKEN is read-only, which made
+# peter-evans/create-pull-request fail at `git push` (403 to
+# github-actions[bot]). Elevate explicitly for this one-shot workflow.
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-snapshots:
     name: Regenerate Playwright baselines
