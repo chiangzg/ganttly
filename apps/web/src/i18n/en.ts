@@ -31,6 +31,7 @@ export const en = {
     resourceView: 'Resource view',
     priorityView: 'Priority matrix',
     taskViewOnly: 'Only available in task view',
+    noTimeline: 'No timeline in this view',
     newTask: 'New task',
     undo: 'Undo',
     redo: 'Redo',

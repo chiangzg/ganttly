@@ -67,6 +67,13 @@
       --color-priority-3: 251 191 36;
       --color-priority-4: 148 163 184;
     }
+
+    /* Native date inputs (TaskDrawer fields): render the calendar icon in a
+     * light tone and pop the picker in dark colors — without this the icon
+     * is nearly invisible on the dark theme (user report 2026-12-09). */
+    input[type='date'] {
+      color-scheme: dark;
+    }
   }
 
   html,
