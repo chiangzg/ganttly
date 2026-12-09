@@ -30,6 +30,7 @@ export const zhCN = {
     resourceView: '资源视图',
     priorityView: '四象限',
     taskViewOnly: '仅在任务视图中可用',
+    noTimeline: '此视图无时间轴',
     newTask: '新建任务',
     undo: '撤销',
     redo: '重做',

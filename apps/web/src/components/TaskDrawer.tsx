@@ -68,6 +68,7 @@ import { ConfirmDialog } from './ui/ConfirmDialog';
 import { DeleteTaskConfirm } from './DeleteTaskConfirm';
 import { Combobox, type ComboboxItem } from './ui/Combobox';
 import { ColorSwatchPicker } from './ui/ColorSwatchPicker';
+import { DateInput } from './ui/DateInput';
 import { PrioritySegmented } from './PrioritySegmented';
 
 export function TaskDrawer() {
@@ -557,20 +558,10 @@ export function TaskDrawer() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Field label={t('drawer.start')} error={errors.start}>
-                <input
-                  type="date"
-                  className="input"
-                  value={draft.start}
-                  onChange={(e) => onStartChange(e.target.value)}
-                />
+                <DateInput value={draft.start} onChange={(e) => onStartChange(e.target.value)} />
               </Field>
               <Field label={t('drawer.end')} error={errors.end}>
-                <input
-                  type="date"
-                  className="input"
-                  value={draft.end}
-                  onChange={(e) => onEndChange(e.target.value)}
-                />
+                <DateInput value={draft.end} onChange={(e) => onEndChange(e.target.value)} />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -805,9 +796,8 @@ export function TaskDrawer() {
                   <option value="finishNoLaterThan">{t('drawer.constraintFNLT')}</option>
                 </select>
                 {draft.constraints.type !== 'none' && (
-                  <input
-                    type="date"
-                    className="input w-36"
+                  <DateInput
+                    className="w-36"
                     value={draft.constraints.date ?? draft.start}
                     onChange={(e) =>
                       updateConstraint({ type: draft.constraints.type, date: e.target.value })
@@ -847,9 +837,7 @@ export function TaskDrawer() {
                 </p>
               ) : (
                 <div className="space-y-2">
-                  <input
-                    type="date"
-                    className="input"
+                  <DateInput
                     min={draft.start}
                     max={draft.end}
                     value={overtimeDate}

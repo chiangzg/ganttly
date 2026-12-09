@@ -189,8 +189,11 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
       'aria-pressed',
       'true',
     );
-    // Date navigation only drives the chart, so it is not offered.
-    await expect(page.getByRole('button', { name: '今天', exact: true })).toBeHidden();
+    // AGENTS.md toolbar rule: unsupported controls stay visible but disabled
+    // (greyed out with a tooltip), matching the resource view's plan toggles —
+    // they are never removed from the toolbar.
+    await expect(page.getByRole('button', { name: '今天', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '今天', exact: true })).toBeDisabled();
 
     // §2.3 leaves only — the summary row exists in the tree but has no card.
     await expect(card(page, 'parent')).toHaveCount(0);
@@ -203,11 +206,13 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await expect(bucket(page, '2').locator('[role="option"]')).toHaveCount(1);
     await expect(page.getByTestId('matrix-summary')).toHaveText('已分级 3 · 待分级 2');
 
-    // Back to the task view: the chart and its date navigation return.
+    // Back to the task view: the chart returns and date navigation is usable
+    // again.
     await page.getByRole('button', { name: '任务视图', exact: true }).click();
     await expect(page.locator('[data-priority-matrix]')).toHaveCount(0);
     await expect(page.locator('[data-gantt-chart]')).toBeVisible();
     await expect(page.getByRole('button', { name: '今天', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '今天', exact: true })).toBeEnabled();
   });
 
   test('§4.5 dragging a card into a quadrant triages it; one undo puts it back', async ({

@@ -125,86 +125,107 @@ export function Toolbar() {
   const setViewMode = useViewStore((s) => s.setViewMode);
   const taskViewControlsDisabled = viewMode !== 'task';
   const taskViewOnlyTitle = t('toolbar.taskViewOnly');
+  // AGENTS.md「二级功能栏行为约束」: every view keeps the same toolbar; the
+  // priority view has no timeline of its own, so date navigation is disabled
+  // there (2026-12-09 decision, replacing the spec §4.1 hide-the-group rule).
+  const dateNavDisabled = viewMode === 'priority';
+  const noTimelineTitle = t('toolbar.noTimeline');
 
   return (
     <div
       data-editor-toolbar
       className="flex h-11 shrink-0 items-center gap-1 overflow-hidden border-b border-border/80 bg-bg-elevated px-2.5"
     >
-      {/* priority-matrix spec §4.1: date navigation and the plan toggles only
-       * drive the Gantt chart. The priority view has no chart, so they are
-       * hidden rather than shown disabled — clicking them would rewrite the
-       * task view's scroll against an assumed 800×600 viewport. */}
-      {viewMode !== 'priority' && (
-        <>
-          <ToolbarGroup aria-label="日期导航">
-            <ToolbarButton onClick={jumpToToday} title={t('toolbar.today')}>
-              <CalendarDays size={15} />
-              <span>{t('toolbar.today')}</span>
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={fitProjectRange}
-              title={t('toolbar.fitProjectRangeHint')}
-              aria-label={t('toolbar.fitProjectRange')}
-            >
-              <Expand size={15} />
-              <span className="hidden xl:inline">{t('toolbar.fitProjectRange')}</span>
-            </ToolbarButton>
-            <div
-              className="hidden items-center rounded-lg bg-bg p-0.5 lg:flex"
-              aria-label={t('toolbar.groupZoom')}
-            >
-              <ToolbarButton
-                size="icon"
-                onClick={zoomOut}
-                title={t('toolbar.zoomOut')}
-                aria-label={t('toolbar.zoomOut')}
-                className="h-7 w-7"
-              >
-                <Minus size={14} />
-              </ToolbarButton>
-              <span className="min-w-[52px] px-1 text-center text-xs font-medium text-fg">
-                {t(`toolbar.zoom${cap(file.viewState.zoom)}`)}
-              </span>
-              <ToolbarButton
-                size="icon"
-                onClick={zoomIn}
-                title={t('toolbar.zoomIn')}
-                aria-label={t('toolbar.zoomIn')}
-                className="h-7 w-7"
-              >
-                <Plus size={14} />
-              </ToolbarButton>
-            </div>
-          </ToolbarGroup>
+      {/* AGENTS.md「二级功能栏行为约束」: the toolbar keeps the same button set
+       * in every view — controls a view doesn't support are disabled with a
+       * tooltip, never conditionally removed (2026-12-09 decision, replacing
+       * the earlier spec §4.1 hide-the-group rule; the old worry about clicks
+       * rewriting scroll against an assumed 800×600 viewport is moot once the
+       * buttons are disabled). Disabled buttons swallow their own title
+       * (pointer-events-none), so tooltips live on wrapper elements. */}
+      <ToolbarGroup aria-label="日期导航">
+        <div title={dateNavDisabled ? noTimelineTitle : undefined}>
+          <ToolbarButton
+            onClick={jumpToToday}
+            title={t('toolbar.today')}
+            disabled={dateNavDisabled}
+          >
+            <CalendarDays size={15} />
+            <span>{t('toolbar.today')}</span>
+          </ToolbarButton>
+        </div>
+        <div title={dateNavDisabled ? noTimelineTitle : undefined}>
+          <ToolbarButton
+            onClick={fitProjectRange}
+            title={t('toolbar.fitProjectRangeHint')}
+            aria-label={t('toolbar.fitProjectRange')}
+            disabled={dateNavDisabled}
+          >
+            <Expand size={15} />
+            <span className="hidden xl:inline">{t('toolbar.fitProjectRange')}</span>
+          </ToolbarButton>
+        </div>
+        <div
+          className="hidden items-center rounded-lg bg-bg p-0.5 lg:flex"
+          aria-label={t('toolbar.groupZoom')}
+          title={dateNavDisabled ? noTimelineTitle : undefined}
+        >
+          <ToolbarButton
+            size="icon"
+            onClick={zoomOut}
+            title={t('toolbar.zoomOut')}
+            aria-label={t('toolbar.zoomOut')}
+            className="h-7 w-7"
+            disabled={dateNavDisabled}
+          >
+            <Minus size={14} />
+          </ToolbarButton>
+          <span
+            className={cn(
+              'min-w-[52px] px-1 text-center text-xs font-medium text-fg',
+              dateNavDisabled && 'opacity-35',
+            )}
+          >
+            {t(`toolbar.zoom${cap(file.viewState.zoom)}`)}
+          </span>
+          <ToolbarButton
+            size="icon"
+            onClick={zoomIn}
+            title={t('toolbar.zoomIn')}
+            aria-label={t('toolbar.zoomIn')}
+            className="h-7 w-7"
+            disabled={dateNavDisabled}
+          >
+            <Plus size={14} />
+          </ToolbarButton>
+        </div>
+      </ToolbarGroup>
 
-          <ToolbarDivider className="hidden lg:block" />
-          <ToolbarGroup className="hidden lg:flex" aria-label="计划显示">
-            <div
-              className="hidden xl:block"
-              title={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
-            >
-              <ToolbarButton
-                onClick={toggleCriticalPath}
-                title={taskViewControlsDisabled ? taskViewOnlyTitle : t('toolbar.criticalPath')}
-                aria-label={t('toolbar.criticalPath')}
-                pressed={file.viewState.showCriticalPath}
-                disabled={taskViewControlsDisabled}
-              >
-                <GitBranch size={15} />
-                {file.viewState.showCriticalPath
-                  ? t('toolbar.hideCriticalPath')
-                  : t('toolbar.showCriticalPath')}
-              </ToolbarButton>
-            </div>
-            <BaselineControl
-              disabledReason={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
-            />
-          </ToolbarGroup>
+      <ToolbarDivider className="hidden lg:block" />
+      <ToolbarGroup className="hidden lg:flex" aria-label="计划显示">
+        <div
+          className="hidden xl:block"
+          title={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
+        >
+          <ToolbarButton
+            onClick={toggleCriticalPath}
+            title={taskViewControlsDisabled ? taskViewOnlyTitle : t('toolbar.criticalPath')}
+            aria-label={t('toolbar.criticalPath')}
+            pressed={file.viewState.showCriticalPath}
+            disabled={taskViewControlsDisabled}
+          >
+            <GitBranch size={15} />
+            {file.viewState.showCriticalPath
+              ? t('toolbar.hideCriticalPath')
+              : t('toolbar.showCriticalPath')}
+          </ToolbarButton>
+        </div>
+        <BaselineControl
+          disabledReason={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
+        />
+      </ToolbarGroup>
 
-          <ToolbarDivider className="hidden lg:block" />
-        </>
-      )}
+      <ToolbarDivider className="hidden lg:block" />
       <ToolbarGroup aria-label="视图">
         <div
           className="flex items-center rounded-lg bg-bg p-0.5"
@@ -301,29 +322,37 @@ export function Toolbar() {
               sideOffset={6}
               className="z-40 min-w-64 rounded-xl border border-border bg-bg-elevated p-2 shadow-xl data-[state=closed]:hidden"
             >
-              {viewMode !== 'priority' && (
-                <div className="lg:hidden">
-                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
-                    {t('toolbar.groupZoom')}
-                  </div>
-                  <DropdownMenu.Item onSelect={zoomIn} className={menuItemClass}>
-                    <ZoomIn size={15} className="text-fg-muted" />
-                    {t('toolbar.zoomIn')}
-                    <span className="ml-auto text-xs text-fg-muted">
-                      {t(`toolbar.zoom${cap(file.viewState.zoom)}`)}
-                    </span>
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={zoomOut} className={menuItemClass}>
-                    <Minus size={15} className="text-fg-muted" />
-                    {t('toolbar.zoomOut')}
-                  </DropdownMenu.Item>
-                  <BaselineControl
-                    presentation="menu"
-                    disabledReason={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
-                  />
-                  <DropdownMenu.Separator className="my-1 h-px bg-border" />
+              <div className="lg:hidden">
+                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+                  {t('toolbar.groupZoom')}
                 </div>
-              )}
+                <DropdownMenu.Item
+                  onSelect={zoomIn}
+                  disabled={dateNavDisabled}
+                  title={dateNavDisabled ? noTimelineTitle : undefined}
+                  className={menuItemClass}
+                >
+                  <ZoomIn size={15} className="text-fg-muted" />
+                  {t('toolbar.zoomIn')}
+                  <span className="ml-auto text-xs text-fg-muted">
+                    {t(`toolbar.zoom${cap(file.viewState.zoom)}`)}
+                  </span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onSelect={zoomOut}
+                  disabled={dateNavDisabled}
+                  title={dateNavDisabled ? noTimelineTitle : undefined}
+                  className={menuItemClass}
+                >
+                  <Minus size={15} className="text-fg-muted" />
+                  {t('toolbar.zoomOut')}
+                </DropdownMenu.Item>
+                <BaselineControl
+                  presentation="menu"
+                  disabledReason={taskViewControlsDisabled ? taskViewOnlyTitle : undefined}
+                />
+                <DropdownMenu.Separator className="my-1 h-px bg-border" />
+              </div>
               <div className="xl:hidden">
                 <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
                   {t('toolbar.groupDisplay')}
