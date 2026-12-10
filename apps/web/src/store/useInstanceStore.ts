@@ -60,12 +60,21 @@ export async function fetchInstanceDiscovery(
 }
 
 interface InstanceState {
+  /**
+   * The built-in same-origin instance as live state: {@link refreshOfficialDisplayName}
+   * replaces the built-in "ganttly Cloud" label with the server's real
+   * `GANTTLY_INSTANCE_NAME` from its discovery descriptor (user request
+   * 2026-12-10). Components that *display* the name read this; id/baseUrl
+   * callers can keep {@link officialInstance}.
+   */
+  official: InstanceConfig;
   customInstances: InstanceConfig[];
   /** All known instances: official first, then custom. */
   instances(): InstanceConfig[];
   findInstance(id: string): InstanceConfig | undefined;
   addCustomInstance(url: string): Promise<InstanceConfig>;
   removeCustomInstance(id: string): void;
+  refreshOfficialDisplayName(): Promise<void>;
 }
 
 function loadCustom(): InstanceConfig[] {
@@ -104,10 +113,11 @@ export class InstanceDiscoveryError extends Error {
 }
 
 export const useInstanceStore = create<InstanceState>((set, get) => ({
+  official: officialInstance(),
   customInstances: loadCustom(),
 
   instances() {
-    return [officialInstance(), ...get().customInstances];
+    return [get().official, ...get().customInstances];
   },
 
   findInstance(id) {
@@ -191,5 +201,12 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     const next = get().customInstances.filter((i) => i.id !== id);
     set({ customInstances: next });
     persistCustom(next);
+  },
+
+  async refreshOfficialDisplayName() {
+    const discovery = await fetchInstanceDiscovery(get().official);
+    const current = get().official;
+    if (!discovery || discovery.displayName === current.displayName) return;
+    set({ official: { ...current, displayName: discovery.displayName } });
   },
 }));

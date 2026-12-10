@@ -32,23 +32,17 @@ export function CopyToRemoteDialog({
   sourceName: string;
 }) {
   const navigate = useNavigate();
+  const official = useInstanceStore((s) => s.official);
   const customInstances = useInstanceStore((s) => s.customInstances);
   const authByInstance = useAuthStore((s) => s.authByInstance);
   const workspacesByInstance = useScopeStore((s) => s.workspacesByInstance);
   const loadWorkspaces = useScopeStore((s) => s.loadWorkspaces);
 
   // Authenticated remote instances.
-  const remoteInstances = useMemo(() => {
-    const official = [
-      {
-        id: 'official',
-        displayName: 'ganttly Cloud',
-        baseUrl: window.location.origin,
-        kind: 'official' as const,
-      },
-    ];
-    return [...official, ...customInstances].filter((i) => authByInstance[i.id]);
-  }, [customInstances, authByInstance]);
+  const remoteInstances = useMemo(
+    () => [official, ...customInstances].filter((i) => authByInstance[i.id]),
+    [official, customInstances, authByInstance],
+  );
 
   const [selectedInstance, setSelectedInstance] = useState<string>('');
   const [selectedWorkspace, setSelectedWorkspace] = useState<string>('');

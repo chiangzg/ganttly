@@ -12,7 +12,7 @@ import type { PatSummary } from '@ganttly/api-contract';
 import { listPats, refreshPat, revokePat } from '@/data/patClient';
 import { RemoteError } from '@/data/remoteErrors';
 import { useAuthStore } from '@/store/useAuthStore';
-import { officialInstance } from '@/store/useInstanceStore';
+import { useInstanceStore } from '@/store/useInstanceStore';
 import { CreatePatDialog } from './CreatePatDialog';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,7 +27,9 @@ function expiryState(pat: PatSummary): { kind: 'expired' } | { kind: 'soon'; day
 }
 
 export function PatSettings() {
-  const instance = officialInstance();
+  // Live state so the page shows the instance's real discovery name once the
+  // App-level sync lands, not the built-in "ganttly Cloud" fallback.
+  const instance = useInstanceStore((s) => s.official);
   const profile = useAuthStore((s) => s.getProfile(instance.id));
   const checkAuth = useAuthStore((s) => s.checkAuth);
   const login = useAuthStore((s) => s.login);

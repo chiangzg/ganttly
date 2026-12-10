@@ -11,7 +11,8 @@
  */
 import { create } from 'zustand';
 import type { InstanceConfig } from './useInstanceStore';
-import { localScope, scopeEqual, type ScopeRef } from '@/data/projectRef';
+import { LOCAL_INSTANCE, localScope, scopeEqual, type ScopeRef } from '@/data/projectRef';
+import { rememberLastRemoteScope } from '@/lib/lastRemoteScope';
 
 export interface WorkspaceSummary {
   id: string;
@@ -54,6 +55,10 @@ export const useScopeStore = create<ScopeState>((set, get) => ({
       }
     }
     set({ activeScope: scope });
+    // Remember the most recent remote scope so the bare `/` entry can restore
+    // it as the default landing (user decision 2026-12-10). Switching to
+    // local keeps the memory — local is the fallback, not a destination.
+    if (scope.instanceId !== LOCAL_INSTANCE) rememberLastRemoteScope(scope);
     return true;
   },
 

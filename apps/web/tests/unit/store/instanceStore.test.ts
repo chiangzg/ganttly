@@ -61,7 +61,7 @@ describe('useInstanceStore', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    useInstanceStore.setState({ customInstances: [] });
+    useInstanceStore.setState({ official: officialInstance(), customInstances: [] });
     fetchSpy.mockReset();
   });
   afterEach(() => fetchSpy.mockReset());
@@ -82,6 +82,32 @@ describe('useInstanceStore', () => {
       const list = useInstanceStore.getState().instances();
       expect(list[0]!.id).toBe('official');
       expect(list[1]!.id).toBe('c1');
+    });
+  });
+
+  describe('refreshOfficialDisplayName', () => {
+    it('adopts the discovery display name and exposes it via instances()', async () => {
+      fetchSpy.mockImplementation(async (input) => {
+        const url = typeof input === 'string' ? input : String(input);
+        if (url.endsWith('/.well-known/ganttly-instance')) {
+          return new Response(
+            JSON.stringify(
+              discoveryPayload({ instanceId: 'official', displayName: '东福内部系统项目管理' }),
+            ),
+            { status: 200 },
+          );
+        }
+        throw new TypeError(`unexpected url ${url}`);
+      });
+      await useInstanceStore.getState().refreshOfficialDisplayName();
+      expect(useInstanceStore.getState().official.displayName).toBe('东福内部系统项目管理');
+      expect(useInstanceStore.getState().instances()[0]!.displayName).toBe('东福内部系统项目管理');
+    });
+
+    it('keeps the fallback name when discovery fails', async () => {
+      fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
+      await useInstanceStore.getState().refreshOfficialDisplayName();
+      expect(useInstanceStore.getState().official.displayName).toBe(officialInstance().displayName);
     });
   });
 
