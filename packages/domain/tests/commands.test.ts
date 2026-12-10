@@ -555,7 +555,7 @@ describe('updateTaskFromDraft — priority (priority-matrix spec §3.1)', () => 
   });
 
   it('leaves the task untouched when the draft priority equals the saved one', () => {
-    const before = makeTask({ id: 't1', name: 'A', priority: 4 });
+    const before = makeTask({ id: 't1', name: 'A', priority: 3 });
     const out = applyProjectCommand(
       makeFile([before]),
       { kind: 'updateTaskFromDraft', before, after: { ...before } },

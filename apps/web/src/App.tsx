@@ -244,7 +244,12 @@ function RootRedirect() {
     ) {
       creatingTestProjectRef.current = true;
       setCreatingTestProject(true);
-      void createProject('我的项目').finally(() => {
+      // Pin the id in E2E: ProjectDot colours itself by hashing the id, so a
+      // random `prj_<nanoid>` made the navigation screenshot baselines flaky
+      // (1-in-5 palette slot per run). 'prj_default' hashes to the amber slot
+      // the captured baselines already show. Real users keep random ids.
+      const e2eProjectId = import.meta.env.VITE_E2E === '1' ? 'prj_default' : undefined;
+      void createProject('我的项目', undefined, { id: e2eProjectId }).finally(() => {
         creatingTestProjectRef.current = false;
         setCreatingTestProject(false);
       });

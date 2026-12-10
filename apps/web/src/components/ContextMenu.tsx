@@ -483,7 +483,7 @@ export function ContextMenu() {
           shortcut={
             isSummary
               ? undefined
-              : `${task.priority ? PRIORITY_TAG[task.priority] : t('priority.none')} ›`
+              : `${task.priority !== undefined ? PRIORITY_TAG[task.priority] : t('priority.none')} ›`
           }
         >
           {t('contextMenu.priority')}

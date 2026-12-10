@@ -52,12 +52,12 @@ const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected a YYYY-MM-D
 /**
  * Eisenhower quadrant priority (priority-matrix spec §2.4). The `.describe()`
  * text is what MCP clients see in the tool's JSON Schema, so it carries the
- * quadrant legend instead of a bare "1-4".
+ * quadrant legend instead of a bare "0-3".
  */
 const PRIORITY_LEGEND =
-  'Eisenhower quadrant: 1 = urgent + important (do first), 2 = important + not urgent (schedule), ' +
-  '3 = urgent + not important (delegate), 4 = neither (do least).';
-const priorityNumber = z.number().int().min(1).max(4);
+  'Eisenhower quadrant: 0 = urgent + important (do first), 1 = important + not urgent (schedule), ' +
+  '2 = urgent + not important (delegate), 3 = neither (do least).';
+const priorityNumber = z.number().int().min(0).max(3);
 
 // ---------------------------------------------------------------------------
 // Read tool inputs

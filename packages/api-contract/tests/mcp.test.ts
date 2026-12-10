@@ -80,13 +80,14 @@ describe('searchTasksInput', () => {
     ).toThrow();
   });
 
-  it('accepts a priority filter of 1-4 or null (untriaged) and rejects the rest', () => {
+  it('accepts a priority filter of 0-3 or null (untriaged) and rejects the rest', () => {
     // priority-matrix spec §2.4
     const base = { workspaceId: 'ws', projectId: 'prj' };
+    expect(searchTasksInput.parse({ ...base, priority: 0 }).priority).toBe(0);
     expect(searchTasksInput.parse({ ...base, priority: 3 }).priority).toBe(3);
     expect(searchTasksInput.parse({ ...base, priority: null }).priority).toBeNull();
     expect(searchTasksInput.parse(base).priority).toBeUndefined();
-    for (const priority of [0, 5, 2.5, '2']) {
+    for (const priority of [4, 5, 2.5, '2']) {
       expect(() => searchTasksInput.parse({ ...base, priority })).toThrow();
     }
   });
@@ -148,11 +149,12 @@ describe('createTaskInput', () => {
     ).toThrow();
   });
 
-  it('accepts a priority of 1-4 and rejects other values (priority-matrix spec §2.4)', () => {
-    expect(createTaskInput.parse({ ...base, name: 'x', priority: 4 }).priority).toBe(4);
+  it('accepts a priority of 0-3 and rejects other values (priority-matrix spec §2.4)', () => {
+    expect(createTaskInput.parse({ ...base, name: 'x', priority: 0 }).priority).toBe(0);
+    expect(createTaskInput.parse({ ...base, name: 'x', priority: 3 }).priority).toBe(3);
     expect(createTaskInput.parse({ ...base, name: 'x' }).priority).toBeUndefined();
     // Creating never needs "clear" — a task starts out untriaged.
-    for (const priority of [0, 5, 2.5, '2', null]) {
+    for (const priority of [4, 5, 2.5, '2', null]) {
       expect(() => createTaskInput.parse({ ...base, name: 'x', priority })).toThrow();
     }
   });
@@ -194,10 +196,11 @@ describe('updateTaskInput', () => {
   });
 
   it('accepts a priority change, with null meaning "clear" (priority-matrix spec §2.4)', () => {
+    expect(updateTaskInput.parse({ ...base, priority: 0 }).priority).toBe(0);
     expect(updateTaskInput.parse({ ...base, priority: 2 }).priority).toBe(2);
     // `priority: null` alone is a valid patch — clearing IS a change.
     expect(updateTaskInput.parse({ ...base, priority: null }).priority).toBeNull();
-    for (const priority of [0, 5, 2.5, '2']) {
+    for (const priority of [4, 5, 2.5, '2']) {
       expect(() => updateTaskInput.parse({ ...base, priority })).toThrow();
     }
   });

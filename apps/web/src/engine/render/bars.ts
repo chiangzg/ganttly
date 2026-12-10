@@ -205,7 +205,7 @@ function drawRow(ctx: CanvasRenderingContext2D, row: TaskRow, yTop: number, env:
   // Priority stripe (priority-matrix spec §3.4): a 3px band of the quadrant
   // colour at the bar's left edge — above the fill, under the outline. Clipped
   // to the bar so it follows the rounded corners.
-  if (row.priority) {
+  if (row.priority !== undefined) {
     ctx.save();
     drawRoundedRect(ctx, xStart, barY, width, barH, BAR_RADIUS);
     ctx.clip();

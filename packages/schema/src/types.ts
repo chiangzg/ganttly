@@ -21,7 +21,7 @@
 // ---------------------------------------------------------------------------
 
 /** Current schema version. Bump on breaking data-model changes. */
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 
 /** A complete ganttly project file (the unit persisted to IndexedDB / JSON). */
 export interface GanttlyFile {
@@ -105,12 +105,13 @@ export interface WorkingHours {
 // ---------------------------------------------------------------------------
 
 /**
- * Four-level Eisenhower quadrant priority:
- *   1 = urgent + important, 2 = important + not urgent,
- *   3 = urgent + not important, 4 = neither.
+ * Four-level Eisenhower quadrant priority (0-based since schemaVersion 2):
+ *   0 = urgent + important, 1 = important + not urgent,
+ *   2 = urgent + not important, 3 = neither.
  * `Task.priority` is optional; when absent the task is "not triaged yet".
+ * v1 files stored 1..4; `normalizeFile` migrates them (each value − 1).
  */
-export type TaskPriority = 1 | 2 | 3 | 4;
+export type TaskPriority = 0 | 1 | 2 | 3;
 
 export interface Task {
   /** UUID v4 or nanoid. Primary key. */

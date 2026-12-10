@@ -27,10 +27,10 @@ export const MATRIX_SORT_MODES: readonly MatrixSortMode[] = [
 ];
 
 export const DEFAULT_MATRIX_SORT: Readonly<Record<TaskPriority, MatrixSortMode>> = {
+  0: 'default',
   1: 'default',
   2: 'default',
   3: 'default',
-  4: 'default',
 };
 
 /** A task is "due soon" when it ends within this many working days (spec §2.2). */
@@ -142,7 +142,7 @@ function matchesAssignee(task: Task, assignee: string): boolean {
 
 /**
  * Split the visible leaf tasks into the tray and the four quadrants (spec §2.3,
- * §4.3). Summaries never enter the matrix; a task only counts as P1–P4 when its
+ * §4.3). Summaries never enter the matrix; a task only counts as P0–P3 when its
  * `priority` is one of the four valid values.
  */
 export function bucketMatrixTasks(
@@ -154,7 +154,7 @@ export function bucketMatrixTasks(
   const nodeById = new Map(nodes.map((n) => [n.task.id, n]));
 
   const tray: MatrixCard[] = [];
-  const quadrants: Record<TaskPriority, MatrixCard[]> = { 1: [], 2: [], 3: [], 4: [] };
+  const quadrants: Record<TaskPriority, MatrixCard[]> = { 0: [], 1: [], 2: [], 3: [] };
   let leafTotal = 0;
 
   for (const task of file.tasks) {

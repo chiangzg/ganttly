@@ -33,7 +33,12 @@ import { workspaces, workspaceMembers } from '../../db/schema';
 import { hasScope, requireMembership, requireScope } from '../access';
 import { HttpError } from '../errors';
 import type { ProjectApplicationService } from '../projects/service';
-import { getProjectRow, listProjectRows, type ProjectRow } from '../projects/repository';
+import {
+  getProjectRow,
+  listProjectRows,
+  storedFile,
+  type ProjectRow,
+} from '../projects/repository';
 import { buildSummary } from '../projects/summary';
 import { getTaskDetail, searchResourcesInFile, searchTasksInFile } from '../projects/read';
 
@@ -171,7 +176,7 @@ function registerTools(server: McpServer, deps: CreateMcpServerDeps): void {
         await requireMembership(db, p, args.workspaceId, 'viewer', args.projectId);
         const row = await getProjectRow(db, args.workspaceId, args.projectId);
         if (!row) throw new HttpError(ApiErrorCode.NOT_FOUND, 'Project not found');
-        return searchTasksInFile(row.fileJsonb as never, args);
+        return searchTasksInFile(storedFile(row), args);
       }),
   );
 
@@ -188,7 +193,7 @@ function registerTools(server: McpServer, deps: CreateMcpServerDeps): void {
         await requireMembership(db, p, args.workspaceId, 'viewer', args.projectId);
         const row = await getProjectRow(db, args.workspaceId, args.projectId);
         if (!row) throw new HttpError(ApiErrorCode.NOT_FOUND, 'Project not found');
-        return searchResourcesInFile(row.fileJsonb as never, args);
+        return searchResourcesInFile(storedFile(row), args);
       }),
   );
 
@@ -204,7 +209,7 @@ function registerTools(server: McpServer, deps: CreateMcpServerDeps): void {
         await requireMembership(db, p, args.workspaceId, 'viewer', args.projectId);
         const row = await getProjectRow(db, args.workspaceId, args.projectId);
         if (!row) throw new HttpError(ApiErrorCode.NOT_FOUND, 'Project not found');
-        const detail = getTaskDetail(row.fileJsonb as never, args.taskId);
+        const detail = getTaskDetail(storedFile(row), args.taskId);
         if (!detail) throw new HttpError(ApiErrorCode.NOT_FOUND, 'Task not found');
         return detail;
       }),
@@ -252,7 +257,7 @@ function registerTools(server: McpServer, deps: CreateMcpServerDeps): void {
     'update_task',
     {
       description:
-        'Update whitelisted task fields (name/start/duration/progress/priority/etc). `priority` accepts 1-4, or null to clear it.',
+        'Update whitelisted task fields (name/start/duration/progress/priority/etc). `priority` accepts 0-3, or null to clear it.',
       inputSchema: updateTaskInput,
     },
     (args, extra) =>

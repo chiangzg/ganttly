@@ -233,8 +233,7 @@ describe('normalizeFile', () => {
       tasks: [
         rawTask('t1', { priority: 7 }),
         rawTask('t2', { priority: 'high' }),
-        rawTask('t3', { priority: 0 }),
-        rawTask('t4', { priority: 4 }),
+        rawTask('t3', { priority: 4 }),
       ],
     };
     expect(validateGanttlyFile(file).ok).toBe(false);
@@ -244,9 +243,57 @@ describe('normalizeFile', () => {
     expect(out.tasks[0]).not.toHaveProperty('priority');
     expect(out.tasks[1]).not.toHaveProperty('priority');
     expect(out.tasks[2]).not.toHaveProperty('priority');
-    expect(out.tasks[3]!.priority).toBe(4);
     expect(validateGanttlyFile(out).ok).toBe(true);
     expect(normalizeFile(out, { getHolidays })).toEqual(out);
+  });
+
+  // ----- migrate schemaVersion 1 → 2: priority 1..4 → 0..3 -------------------
+
+  it('migrates a v1 file: re-bases priorities down by one and stamps version 2', () => {
+    const v1 = {
+      ...createEmptyFile(),
+      schemaVersion: 1, // simulate a file persisted before the re-base
+      tasks: [
+        rawTask('t1', { priority: 1 }), // old P1 (urgent+important) → 0
+        rawTask('t2', { priority: 2 }),
+        rawTask('t3', { priority: 3 }),
+        rawTask('t4', { priority: 4 }),
+        rawTask('t5'), // untriaged stays untriaged
+      ],
+    } as unknown as GanttlyFile;
+
+    const out = normalizeFile(v1, { getHolidays });
+
+    expect(out.schemaVersion).toBe(2);
+    expect(out.tasks.map((t) => t.priority)).toEqual([0, 1, 2, 3, undefined]);
+    expect(validateGanttlyFile(out).ok).toBe(true);
+    // Idempotent: a second pass is a no-op (values are NOT shifted again).
+    expect(normalizeFile(out, { getHolidays })).toEqual(out);
+  });
+
+  it('does not touch priorities in a v2 file (no double migration)', () => {
+    const file = {
+      ...createEmptyFile(),
+      tasks: [rawTask('t1', { priority: 0 }), rawTask('t2', { priority: 3 })],
+    };
+    const out = normalizeFile(file, { getHolidays });
+
+    expect(out.tasks[0]!.priority).toBe(0);
+    expect(out.tasks[1]!.priority).toBe(3);
+  });
+
+  it('drops v1 values that were invalid under v1 semantics', () => {
+    const v1 = {
+      ...createEmptyFile(),
+      schemaVersion: 1,
+      tasks: [rawTask('t1', { priority: 0 }), rawTask('t2', { priority: 7 })],
+    } as unknown as GanttlyFile;
+
+    const out = normalizeFile(v1, { getHolidays });
+
+    expect(out.tasks[0]).not.toHaveProperty('priority');
+    expect(out.tasks[1]).not.toHaveProperty('priority');
+    expect(validateGanttlyFile(out).ok).toBe(true);
   });
 
   // ----- forward-compatibility: unknown-field stripping ---------------------
