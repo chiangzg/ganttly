@@ -52,8 +52,10 @@ export function resolveThemeColors(doc: Document = document): ThemeColors {
     depUpstream: 'rgb(16, 185, 129)',
     depDownstream: 'rgb(6, 182, 212)',
     priority0: 'rgb(220, 38, 38)',
-    priority1: 'rgb(22, 163, 74)',
-    priority2: 'rgb(217, 119, 6)',
+    // P1/P2 swapped per user decision 2026-12-10 (P1 amber, P2 green) — keep in
+    // sync with styles/index.css.
+    priority1: 'rgb(217, 119, 6)',
+    priority2: 'rgb(22, 163, 74)',
     priority3: 'rgb(100, 116, 139)',
     todayLine: 'rgb(220, 38, 38)',
   };
