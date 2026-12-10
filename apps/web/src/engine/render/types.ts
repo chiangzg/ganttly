@@ -34,11 +34,11 @@ export interface ThemeColors {
   depUpstream: string;
   /** Dependency-chain downstream (successor / future) highlight (chain spec §3.2). */
   depDownstream: string;
-  /** Quadrant colours P1 → P4 for the priority stripe (priority-matrix spec §3.4). */
+  /** Quadrant colours P0 → P3 for the priority stripe (priority-matrix spec §3.4). */
+  priority0: string;
   priority1: string;
   priority2: string;
   priority3: string;
-  priority4: string;
   todayLine: string;
 }
 
@@ -53,7 +53,7 @@ export interface TaskRow {
   progress: number; // 0-100
   isMilestone: boolean;
   color?: string;
-  /** Eisenhower quadrant 1-4 when the task is triaged (priority-matrix spec §3.4). */
+  /** Eisenhower quadrant 0-3 when the task is triaged (priority-matrix spec §3.4). */
   priority?: TaskPriority;
   depth: number;
   wbsNumber: string;

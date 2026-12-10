@@ -40,8 +40,9 @@ export function ExportMenu() {
           t.isMilestone ? '1' : '0',
           t.color ?? '',
           csv([...(t.overtimeDates ?? [])].sort().join(';')),
-          // priority-matrix spec §3.6: P1-P4, blank when the task is not triaged.
-          t.priority ? `P${t.priority}` : '',
+          // priority-matrix spec §3.6: P0-P3, blank when the task is not triaged.
+          // `!== undefined` (not truthiness) — P0 is a valid, falsy priority.
+          t.priority !== undefined ? `P${t.priority}` : '',
         ].join(','),
       );
     }

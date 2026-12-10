@@ -183,11 +183,11 @@ describe.skipIf(!dbUrl)('MCP task tools integration', () => {
         workspaceId: session.workspaceId,
         projectId,
         name: 'Prioritized',
-        priority: 1,
+        priority: 0, // falsy — a truthiness guard anywhere would drop it
         idempotencyKey: 'ct-prio',
       },
     });
-    expect(created.task.priority).toBe(1);
+    expect(created.task.priority).toBe(0);
 
     const changed = await service.updateTask({
       ...base(),

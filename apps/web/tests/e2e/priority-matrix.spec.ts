@@ -71,12 +71,14 @@ function makeTask(id: string, overrides: Partial<TaskShape> = {}): TaskShape {
 
 const LEAF = { parentId: 'parent', start: '2026-02-02', end: '2026-02-06', duration: 5 } as const;
 
-/** One summary with five leaves (one per interesting case) plus a lone root task. */
+/** One summary with five leaves (one per interesting case) plus a lone root task.
+ * Task ids keep their historical p1/p2/p3 names; the priority VALUES are the
+ * post-migration scale (0..3 = P0..P3). */
 const TASKS: TaskShape[] = [
   makeTask('parent', { name: '汇总', order: 0 }),
-  makeTask('p1', { name: '紧急任务', ...LEAF, order: 0, priority: 1 }),
-  makeTask('p2', { name: '计划任务', ...LEAF, order: 1, priority: 2 }),
-  makeTask('p3', { name: '授权任务', ...LEAF, order: 2, priority: 3 }),
+  makeTask('p1', { name: '紧急任务', ...LEAF, order: 0, priority: 0 }),
+  makeTask('p2', { name: '计划任务', ...LEAF, order: 1, priority: 1 }),
+  makeTask('p3', { name: '授权任务', ...LEAF, order: 2, priority: 2 }),
   makeTask('wang', {
     name: '王的任务',
     ...LEAF,
@@ -125,7 +127,7 @@ const cards = (page: Page) => page.locator('[data-priority-matrix] [role="option
 const selectedCards = (page: Page) =>
   page.locator('[data-priority-matrix] [role="option"][aria-selected="true"]');
 
-/** Which bucket (tray | 1–4) renders the card for `taskId`; null when none does. */
+/** Which bucket (tray | 0–3) renders the card for `taskId`; null when none does. */
 function bucketOf(page: Page, taskId: string): Promise<string | null> {
   return page.evaluate((id) => {
     const el = document.querySelector(`[data-matrix-task-id="${id}"]`);
@@ -199,11 +201,11 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await expect(card(page, 'parent')).toHaveCount(0);
     await expect(row(page, 'parent')).toBeVisible();
 
-    // §4.3 buckets: P1–P3 hold one card each, the tray the rest (completed
+    // §4.3 buckets: P0–P2 hold one card each, the tray the rest (completed
     // tasks are hidden by default).
     await expect(bucket(page, 'tray').locator('[role="option"]')).toHaveCount(2);
+    await expect(bucket(page, '0').locator('[role="option"]')).toHaveCount(1);
     await expect(bucket(page, '1').locator('[role="option"]')).toHaveCount(1);
-    await expect(bucket(page, '2').locator('[role="option"]')).toHaveCount(1);
     await expect(page.getByTestId('matrix-summary')).toHaveText('已分级 3 · 待分级 2');
 
     // Back to the task view: the chart returns and date navigation is usable
@@ -221,15 +223,16 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await openMatrix(page);
     const before = await undoCount(page);
 
-    await dragCardTo(page, 'lone', '1');
+    // P0 is falsy — the tag and the bucket must still render for it.
+    await dragCardTo(page, 'lone', '0');
 
-    expect(await bucketOf(page, 'lone')).toBe('1');
-    expect(await readTask(page, 'lone')).toEqual({ priority: 1 });
+    expect(await bucketOf(page, 'lone')).toBe('0');
+    expect(await readTask(page, 'lone')).toEqual({ priority: 0 });
     expect(await undoCount(page)).toBe(before + 1);
     // The task tree shows the mark without leaving the view.
-    await expect(row(page, 'lone').getByTestId('priority-tag')).toHaveText('P1');
+    await expect(row(page, 'lone').getByTestId('priority-tag')).toHaveText('P0');
     await expect(page.getByTestId('matrix-summary')).toHaveText('已分级 4 · 待分级 1');
-    await expect(bucket(page, '1').getByTestId('quadrant-count')).toHaveText('2');
+    await expect(bucket(page, '0').getByTestId('quadrant-count')).toHaveText('2');
 
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     expect(await bucketOf(page, 'lone')).toBe('tray');
@@ -243,10 +246,10 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await openMatrix(page);
     const before = await undoCount(page);
 
-    // Already in P3 → dropping on P3 is not a change: no command, no undo record.
-    await dragCardTo(page, 'p3', '3');
-    expect(await bucketOf(page, 'p3')).toBe('3');
-    expect(await readTask(page, 'p3')).toEqual({ priority: 3 });
+    // `p3` holds P2 → dropping it on P2 is not a change: no command, no undo record.
+    await dragCardTo(page, 'p3', '2');
+    expect(await bucketOf(page, 'p3')).toBe('2');
+    expect(await readTask(page, 'p3')).toEqual({ priority: 2 });
     expect(await undoCount(page)).toBe(before);
 
     await dragCardTo(page, 'p3', 'tray');
@@ -293,7 +296,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await expect(card(page, 'lone')).toHaveAttribute('aria-selected', 'false');
 
     // Shift-click ranges over the cards in reading order: tray first, then
-    // P1 → P4. From `wang` (tray) up to `p1` (P1) that is wang, lone, p1.
+    // P0 → P3. From `wang` (tray) up to `p1` (P0) that is wang, lone, p1.
     await card(page, 'wang').click();
     await card(page, 'p1').click({ modifiers: ['Shift'] });
     expect(
@@ -302,8 +305,8 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
       ),
     ).toEqual(['wang', 'lone', 'p1']);
 
-    // A press on a bucket's empty area (P4 has no cards) clears the selection.
-    await bucket(page, '4')
+    // A press on a bucket's empty area (P3 has no cards) clears the selection.
+    await bucket(page, '3')
       .locator('[role="listbox"]')
       .click({ position: { x: 60, y: 60 } });
     await expect(selectedCards(page)).toHaveCount(0);
@@ -321,7 +324,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
 
-    // Reading order is tray → P1 → P2 …: the card after `p1` is `p2`.
+    // Reading order is tray → P0 → P1 …: the card after `p1` is `p2`.
     await card(page, 'p1').focus();
     await page.keyboard.press('ArrowDown');
     await expect(card(page, 'p2')).toBeFocused();
@@ -342,7 +345,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await card(page, 'p3').dblclick();
     const drawer = page.locator('aside');
     const group = drawer.getByRole('radiogroup', { name: '优先级' });
-    await expect(group.getByRole('radio', { name: 'P3', exact: true })).toHaveAttribute(
+    await expect(group.getByRole('radio', { name: 'P2', exact: true })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -351,14 +354,14 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await card(page, 'p3').click({ button: 'right' });
     const menu = page.locator('.fixed.z-30').last();
     await menu.getByRole('menuitem', { name: /优先级/ }).click();
-    await menu.getByRole('menuitem', { name: /^P4 / }).click();
+    await menu.getByRole('menuitem', { name: /^P3 / }).click();
 
     // The control shows the new value…
-    await expect(group.getByRole('radio', { name: 'P4', exact: true })).toHaveAttribute(
+    await expect(group.getByRole('radio', { name: 'P3', exact: true })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    expect(await bucketOf(page, 'p3')).toBe('4');
+    expect(await bucketOf(page, 'p3')).toBe('3');
     // …and the re-based draft is clean: Save stays disabled and cannot revert it.
     await expect(drawer.getByRole('button', { name: '保存' })).toBeDisabled();
   });
@@ -421,7 +424,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     // (a) A tree grip drag passing over a quadrant: no highlight, no priority change.
     const gripSide = await page.evaluate(async () => {
       const grip = document.querySelector('[data-task-id="lone"] [data-testid="row-drag-handle"]');
-      const zone = document.querySelector('[data-matrix-bucket="4"]') as HTMLElement;
+      const zone = document.querySelector('[data-matrix-bucket="3"]') as HTMLElement;
       if (!(grip instanceof HTMLElement)) throw new Error('grip not found');
       const dt = new DataTransfer();
       const fire = (type: string, el: HTMLElement) =>
@@ -484,7 +487,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
         makeTask('lateStart', {
           name: '晚开始',
           order: 0,
-          priority: 1,
+          priority: 0,
           start: '2026-02-10',
           end: '2026-02-12',
           duration: 3,
@@ -492,7 +495,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
         makeTask('earlyStart', {
           name: '早开始',
           order: 1,
-          priority: 1,
+          priority: 0,
           start: '2026-02-02',
           end: '2026-02-20',
           duration: 15,
@@ -500,7 +503,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
         makeTask('other', {
           name: '另一象限',
           order: 2,
-          priority: 2,
+          priority: 1,
           start: '2026-02-02',
           end: '2026-02-03',
           duration: 2,
@@ -508,7 +511,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
       ],
     });
     const order = () =>
-      bucket(page, '1')
+      bucket(page, '0')
         .locator('[role="option"]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-matrix-task-id')));
     const sortMenu = (name: string) => bucket(page, name).getByRole('button', { name: /排序方式/ });
@@ -516,12 +519,12 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     // Default: by end date — the short task comes first.
     expect(await order()).toEqual(['lateStart', 'earlyStart']);
 
-    await sortMenu('1').click();
+    await sortMenu('0').click();
     await page.getByRole('menuitemradio', { name: '按开始日期' }).click();
     expect(await order()).toEqual(['earlyStart', 'lateStart']);
 
     // The menu marks the active sort, and only for the quadrant that was changed.
-    await sortMenu('1').click();
+    await sortMenu('0').click();
     await expect(page.getByRole('menuitemradio', { name: '按开始日期' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -531,7 +534,7 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
       'false',
     );
     await page.keyboard.press('Escape');
-    await sortMenu('2').click();
+    await sortMenu('1').click();
     await expect(page.getByRole('menuitemradio', { name: '默认（逾期优先）' })).toHaveAttribute(
       'aria-checked',
       'true',

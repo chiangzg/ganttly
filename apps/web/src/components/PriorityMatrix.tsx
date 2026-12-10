@@ -4,7 +4,7 @@
  *
  *   ┌ view bar: triage summary · assignee filter · show completed ┐
  *   ├ to-triage tray: every leaf task without a priority             │
- *   ├ 2×2 quadrants: P1 紧急且重要 / P2 / P3 / P4                     │
+ *   ├ 2×2 quadrants: P0 紧急且重要 / P1 / P2 / P3                     │
  *
  * It shares the task tree on the left with the task view: one selection set,
  * one search box, and picking a card lines the tree up with it. All the rules
@@ -100,7 +100,10 @@ export function PriorityMatrix() {
   );
   // Reading order (tray first) — the sequence Shift-click ranges over.
   const visibleIds = useMemo(() => matrixVisibleIds(model), [model]);
-  const triagedCount = TASK_PRIORITIES.reduce((sum, p) => sum + model.quadrants[p].length, 0);
+  const triagedCount = TASK_PRIORITIES.reduce<number>(
+    (sum, p) => sum + model.quadrants[p].length,
+    0,
+  );
 
   const rootRef = useRef<HTMLDivElement>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -567,11 +570,11 @@ export function PriorityMatrix() {
             {axis(t('priority.axisUrgent'))}
             {axis(t('priority.axisNotUrgent'))}
             {axis(t('priority.axisImportant'), true)}
+            {renderQuadrant(0)}
             {renderQuadrant(1)}
-            {renderQuadrant(2)}
             {axis(t('priority.axisNotImportant'), true)}
+            {renderQuadrant(2)}
             {renderQuadrant(3)}
-            {renderQuadrant(4)}
           </div>
         </>
       )}

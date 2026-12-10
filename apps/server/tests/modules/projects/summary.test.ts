@@ -4,7 +4,7 @@ import { computeProjectStats } from '../../../src/modules/projects/summary';
 
 function fileWith(tasks: GanttlyFile['tasks']): GanttlyFile {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     project: { name: 'T', locale: 'zh-CN' },
     calendar: {
       id: 'zh-CN',

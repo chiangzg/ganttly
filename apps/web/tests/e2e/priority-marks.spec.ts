@@ -139,12 +139,13 @@ test.describe('priority marks (priority-matrix spec §3)', () => {
     await inject(page, [
       // A stale priority on a summary is tolerated in the data but never shown.
       makeTask('parent', { name: '汇总父任务', order: 0, priority: 1 }),
-      makeTask('leaf', { name: '已分级任务', parentId: 'parent', order: 0, priority: 2 }),
+      // P0 on a leaf: the falsy value must still render the tag.
+      makeTask('leaf', { name: '已分级任务', parentId: 'parent', order: 0, priority: 0 }),
       makeTask('plain', { name: '未分级任务', parentId: 'parent', order: 1 }),
     ]);
 
     await expect(page.locator('[data-task-id="leaf"]').getByTestId('priority-tag')).toHaveText(
-      'P2',
+      'P0',
     );
     await expect(page.locator('[data-task-id="plain"]').getByTestId('priority-tag')).toHaveCount(0);
     await expect(page.locator('[data-task-id="parent"]').getByTestId('priority-tag')).toHaveCount(
@@ -166,22 +167,23 @@ test.describe('priority marks (priority-matrix spec §3)', () => {
     );
     await expect(save).toBeDisabled();
 
-    await group.getByRole('radio', { name: 'P2', exact: true }).click();
-    await expect(drawer.getByText('P2 · 重要不紧急 — 计划做')).toBeVisible();
+    await group.getByRole('radio', { name: 'P0', exact: true }).click();
+    await expect(drawer.getByText('P0 · 紧急且重要 — 立即做')).toBeVisible();
     await expect(save).toBeEnabled();
     // Still a draft: nothing has reached the store.
     expect(await readPriority(page, 't1')).toEqual({ value: null, hasKey: false });
 
     await save.click();
-    await expect(page.locator('[data-task-id="t1"]').getByTestId('priority-tag')).toHaveText('P2');
-    expect(await readPriority(page, 't1')).toEqual({ value: 2, hasKey: true });
+    await expect(page.locator('[data-task-id="t1"]').getByTestId('priority-tag')).toHaveText('P0');
+    // 0 is a real value: it must serialize WITH a key, not be dropped as falsy.
+    expect(await readPriority(page, 't1')).toEqual({ value: 0, hasKey: true });
     expect(await undoCount(page)).toBe(1);
 
     const reopened = await openDrawerViaMenu(page, 't1');
     await expect(
       reopened
         .getByRole('radiogroup', { name: '优先级' })
-        .getByRole('radio', { name: 'P2', exact: true }),
+        .getByRole('radio', { name: 'P0', exact: true }),
     ).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -224,7 +226,7 @@ test.describe('priority marks (priority-matrix spec §3)', () => {
     // The entry previews the current value.
     await expect(entry).toContainText('未分级');
     await entry.click();
-    // Anchor on the tag: "不紧急不重要" (P4) contains "紧急不重要" (P3) as a substring.
+    // Anchor on the tag: "不紧急不重要" (P3) contains "紧急不重要" (P2) as a substring.
     await menu.getByRole('menuitem', { name: /^P3 / }).click();
 
     await expect(page.locator('[data-task-id="t1"]').getByTestId('priority-tag')).toHaveText('P3');
@@ -279,7 +281,8 @@ test.describe('priority marks (priority-matrix spec §3)', () => {
     page,
   }) => {
     await inject(page, [
-      makeTask('t1', { name: '已分级任务', order: 0, priority: 1 }),
+      // P0 is falsy — the tooltip row must still appear for it.
+      makeTask('t1', { name: '已分级任务', order: 0, priority: 0 }),
       makeTask('t2', { name: '未分级任务', order: 1 }),
     ]);
 
@@ -294,7 +297,7 @@ test.describe('priority marks (priority-matrix spec §3)', () => {
     await expect(tooltip).toBeVisible({ timeout: 2000 });
     await expect(tooltip).toContainText('已分级任务');
     await expect(tooltip).toContainText('优先级');
-    await expect(tooltip).toContainText('P1 紧急且重要');
+    await expect(tooltip).toContainText('P0 紧急且重要');
 
     await page.mouse.move(box.x + 5, rowY(1) + 60); // leave → tooltip hides
     await expect(tooltip).toBeHidden({ timeout: 2000 });

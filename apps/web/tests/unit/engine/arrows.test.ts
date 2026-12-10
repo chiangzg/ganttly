@@ -19,7 +19,7 @@ const ZH_CN_HOLIDAYS: GanttlyFile['calendar']['holidays'] = [];
 
 function makeFile(tasks: Task[]): GanttlyFile {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     // Pin startDate to the earliest task so originDateFor is deterministic.
     project: { name: 'test', locale: 'zh-CN', startDate: '2026-02-02' },
     calendar: {

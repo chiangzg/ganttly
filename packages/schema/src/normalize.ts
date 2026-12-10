@@ -2,10 +2,10 @@
  * Defensive normalization for loaded `GanttlyFile` objects.
  *
  * Runs BEFORE AJV validation (`validateGanttlyFile`) so that older files —
- * which predate newer optional fields — pass validation. All P1 data-model
- * changes are additive (new optional fields), so normalization is the only
- * migration machinery we need: it fills in defaults for fields an old file
- * omits, leaving everything else untouched.
+ * which predate newer fields — pass validation. Most data-model changes are
+ * additive (new optional fields); value-range changes (schemaVersion 2's
+ * priority re-base) ship as explicit migrate steps keyed on `schemaVersion`.
+ * Either way, normalization is the only migration machinery we need.
  *
  * It ALSO strips forward-incompatible keys (fields a NEWER app may have added)
  * via `stripUnknownFields`, so a file exported by a newer version still loads
@@ -23,6 +23,7 @@
  */
 import { stripUnknownFields } from './stripUnknown.js';
 import { isTaskPriority } from './priority.js';
+import { SCHEMA_VERSION } from './types.js';
 import type { GanttlyFile, Holiday } from './types.js';
 
 export interface NormalizeFileOptions {
@@ -67,6 +68,17 @@ export function normalizeFile(file: GanttlyFile, options: NormalizeFileOptions =
 
   // Shallow clone so we never mutate the caller's object.
   const next: GanttlyFile = { ...file };
+
+  // ---- migrate schemaVersion 1 → 2 -------------------------------------------
+  // v2 re-based Task.priority from 1..4 to 0..3 (P1→P0 … P4→P3). The ranges
+  // overlap, so the file's own `schemaVersion` is what tells old values apart
+  // from new ones: a v1 file has every present priority decremented and is
+  // stamped v2; v2 files skip this entirely (idempotent). Values outside v1's
+  // 1..4 were already invalid under v1 — the per-task guard below drops them.
+  // Runtime inputs come from IO boundaries (IndexedDB / JSON / DB rows) cast
+  // to GanttlyFile, so the version must be read defensively.
+  const isV1 = (file as { schemaVersion?: unknown }).schemaVersion === 1;
+  if (isV1) next.schemaVersion = SCHEMA_VERSION;
 
   // ---- calendar ------------------------------------------------------------
   // Backfill zh-CN holidays for older exports that shipped an empty list.
@@ -123,7 +135,26 @@ export function normalizeFile(file: GanttlyFile, options: NormalizeFileOptions =
         }
       }
 
-      // Task.priority must be 1..4 (priority-matrix spec §2.1). A hand-edited
+      // v1 → v2 migration: shift the quadrant number down by one. Only v1
+      // files enter this branch, so 1..3 here unambiguously mean old values.
+      if (isV1 && normalized.priority !== undefined) {
+        mutated = true;
+        if (
+          typeof normalized.priority === 'number' &&
+          normalized.priority >= 1 &&
+          normalized.priority <= 4
+        ) {
+          normalized = {
+            ...normalized,
+            priority: (normalized.priority - 1) as typeof normalized.priority,
+          };
+        } else {
+          normalized = { ...normalized };
+          delete normalized.priority;
+        }
+      }
+
+      // Task.priority must be 0..3 (priority-matrix spec §2.1). A hand-edited
       // or malformed value would fail validation for the WHOLE file, so drop it
       // and let the task read as "not triaged". There is deliberately no
       // default-fill here: absent IS the untriaged state.

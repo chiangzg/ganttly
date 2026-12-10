@@ -30,7 +30,7 @@ function task(id: string, parentId: string | null, order: number): Task {
 
 function file(tasks: Task[]): GanttlyFile {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     project: { name: 't', locale: 'zh-CN' },
     calendar: {
       id: 'zh-CN',

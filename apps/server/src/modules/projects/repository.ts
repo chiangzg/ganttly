@@ -7,19 +7,28 @@
  * shared by every endpoint that returns a project.
  */
 import { type InferSelectModel, and, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import { normalizeFile, type GanttlyFile } from '@ganttly/schema';
 import type { ListProjectsQuery, ProjectSnapshotResponse } from '@ganttly/api-contract';
-import type { GanttlyFile } from '@ganttly/schema';
 import type { Db } from '../../db/client';
 import { projects } from '../../db/schema';
 import { buildSummary } from './summary';
 
 export type ProjectRow = InferSelectModel<typeof projects>;
 
+/**
+ * The stored file, passed through `normalizeFile` so readers always see the
+ * current schema version (schemaVersion 1 rows have their priority re-based to
+ * 0..3 before the first write migrates the row for real).
+ */
+export function storedFile(row: ProjectRow): GanttlyFile {
+  return normalizeFile(row.fileJsonb as GanttlyFile);
+}
+
 /** Assemble the {@link ProjectSnapshotResponse} envelope from a projects row. */
 export function buildSnapshot(row: ProjectRow): ProjectSnapshotResponse {
   return {
     summary: buildSummary(row),
-    file: row.fileJsonb as GanttlyFile,
+    file: storedFile(row),
     revision: String(row.revision),
   };
 }

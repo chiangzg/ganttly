@@ -20,7 +20,7 @@ describe('createEmptyFile', () => {
     expect(file.calendar.weekStart).toBe(1);
     expect(file.calendar.weekends).toEqual([0, 6]);
     expect(file.tasks).toEqual([]);
-    expect(file.schemaVersion).toBe(1);
+    expect(file.schemaVersion).toBe(2);
   });
 
   it('honors provided options', () => {
@@ -41,7 +41,9 @@ describe('validateGanttlyFile', () => {
 
   it('rejects wrong schemaVersion', () => {
     const file = createEmptyFile();
-    const bad = { ...file, schemaVersion: 2 };
+    // 1 is the previous version — normalizeFile migrates it, but raw AJV
+    // validation (which runs on post-normalize data) must still reject it.
+    const bad = { ...file, schemaVersion: 1 };
     const result = validateGanttlyFile(bad);
     expect(result.ok).toBe(false);
   });
@@ -124,12 +126,12 @@ describe('validateTask', () => {
     expect(validateTask({ ...baseTask, start: '2026/01/05' }).ok).toBe(false);
   });
 
-  it('accepts priority 1-4 and rejects anything outside the quadrant range', () => {
-    // priority-matrix spec §2.1
-    for (const priority of [1, 2, 3, 4]) {
+  it('accepts priority 0-3 and rejects anything outside the quadrant range', () => {
+    // priority-matrix spec §2.1 (schemaVersion 2 re-based 1..4 → 0..3)
+    for (const priority of [0, 1, 2, 3]) {
       expect(validateTask({ ...baseTask, priority }).ok).toBe(true);
     }
-    for (const priority of [0, 5, -1, 2.5, '2', null]) {
+    for (const priority of [4, 5, -1, 2.5, '2', null]) {
       expect(validateTask({ ...baseTask, priority }).ok).toBe(false);
     }
   });

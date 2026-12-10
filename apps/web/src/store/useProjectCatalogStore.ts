@@ -30,7 +30,11 @@ interface ProjectCatalogState {
   init(repo: DataRepository): Promise<void>;
   refresh(): Promise<void>;
   activateProject(ref: ProjectRef): Promise<boolean>;
-  createProject(name: string, source?: GanttlyFile): Promise<ProjectRef>;
+  createProject(
+    name: string,
+    source?: GanttlyFile,
+    opts?: { /** Overrides the generated `prj_<nanoid>` id (E2E determinism). */ id?: string },
+  ): Promise<ProjectRef>;
   renameProject(ref: ProjectRef, name: string): Promise<void>;
   duplicateProject(ref: ProjectRef): Promise<ProjectRef>;
   moveToTrash(ref: ProjectRef): Promise<ProjectRef | null>;
@@ -125,7 +129,7 @@ export const useProjectCatalogStore = create<ProjectCatalogState>((set, get) => 
     return true;
   },
 
-  async createProject(name, source) {
+  async createProject(name, source, opts) {
     const scope = useScopeStore.getState().activeScope;
     const repo = scope.instanceId === 'local' ? requireRepository(get().repo) : resolveScopeRepo();
     if (!repo) throw new Error('工作区未登录或不可用');
@@ -141,7 +145,10 @@ export const useProjectCatalogStore = create<ProjectCatalogState>((set, get) => 
       },
       { getHolidays },
     );
-    const snapshot = await repo.createProject({ file });
+    // `opts.id` lets E2E pin a deterministic id (see the auto-create in App):
+    // the project dot colours itself by hashing the id, and a random id makes
+    // the DOM screenshot baselines flaky.
+    const snapshot = await repo.createProject({ id: opts?.id, file });
     const ref: ProjectRef = {
       instanceId: scope.instanceId,
       workspaceId: scope.workspaceId,

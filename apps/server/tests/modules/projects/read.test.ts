@@ -123,6 +123,20 @@ describe('searchTasksInFile — priority (priority-matrix spec §2.4)', () => {
     ]);
   });
 
+  it('treats priority 0 as a real triaged value, not "untriaged"', () => {
+    // P0 is falsy — a truthiness guard here would fold it into the untriaged bucket.
+    const withP0: GanttlyFile = {
+      ...file,
+      tasks: file.tasks.map((t) => (t.id === 'test' ? { ...t, priority: 0 } : t)),
+    };
+    expect(searchTasksInFile(withP0, { priority: 0, limit: 50 }).tasks.map((t) => t.id)).toEqual([
+      'test',
+    ]);
+    expect(searchTasksInFile(withP0, { priority: null, limit: 50 }).tasks.map((t) => t.id)).toEqual(
+      ['root'],
+    );
+  });
+
   it('filters by null to get the tasks that are not triaged yet', () => {
     expect(searchTasksInFile(file, { priority: null, limit: 50 }).tasks.map((t) => t.id)).toEqual([
       'root',

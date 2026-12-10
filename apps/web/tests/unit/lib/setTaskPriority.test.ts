@@ -99,7 +99,7 @@ describe('setTaskPriority', () => {
   it('does not touch dates: a priority change never reschedules anything', () => {
     const task = makeTask('t1', { start: '2026-02-02', end: '2026-02-06' });
     seed([task]);
-    setTaskPriority('t1', 4);
+    setTaskPriority('t1', 3);
     const saved = useProjectStore.getState().file.tasks[0]!;
     expect(saved.start).toBe(task.start);
     expect(saved.end).toBe(task.end);

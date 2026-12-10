@@ -202,7 +202,7 @@ function TaskTooltip({
       <table className="mt-1 w-full border-collapse">
         <tbody>
           {/* priority-matrix spec §3.5: only shown once the task is triaged. */}
-          {row.priority && (
+          {row.priority !== undefined && (
             <tr>
               <td className="pr-3 whitespace-nowrap text-fg-muted">
                 {t('canvas.tooltipPriority')}

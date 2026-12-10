@@ -17,16 +17,16 @@ describe('PrioritySegmented (priority-matrix spec §3.1)', () => {
     const options = screen.getAllByRole('radio');
     expect(options.map((o) => o.getAttribute('data-priority'))).toEqual([
       'none',
+      '0',
       '1',
       '2',
       '3',
-      '4',
     ]);
     expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual([
       'false',
       'false',
-      'true',
       'false',
+      'true',
       'false',
     ]);
     // Built from <button>s on purpose: an <input type="radio"> would shift the

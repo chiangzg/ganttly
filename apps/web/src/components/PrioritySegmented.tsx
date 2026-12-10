@@ -1,7 +1,7 @@
 /**
  * Priority radio group for the task drawer (priority-matrix spec §3.1).
  *
- * Five segmented buttons — 未分级 / P1 / P2 / P3 / P4 — built from `<button>`s
+ * Five segmented buttons — 未分级 / P0 / P1 / P2 / P3 — built from `<button>`s
  * on purpose: adding `<input type="radio">` would shift the positional
  * selectors that existing drawer e2e tests rely on (`drawer.locator('input')
  * .first()` is the name field).

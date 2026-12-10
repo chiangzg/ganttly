@@ -154,18 +154,18 @@ describe('compareMatrixCards (spec §4.3)', () => {
 describe('bucketMatrixTasks (spec §2.3, §4.3)', () => {
   it('puts leaves and milestones in buckets and never a summary', () => {
     const file = makeFile([
-      makeTask('summary', { priority: 1 }),
-      makeTask('p1', { parentId: 'summary', priority: 1 }),
-      makeTask('p4', { parentId: 'summary', priority: 4 }),
-      makeTask('milestone', { parentId: 'summary', isMilestone: true, priority: 2, duration: 0 }),
+      makeTask('summary', { priority: 0 }),
+      makeTask('p0', { parentId: 'summary', priority: 0 }),
+      makeTask('p3', { parentId: 'summary', priority: 3 }),
+      makeTask('milestone', { parentId: 'summary', isMilestone: true, priority: 1, duration: 0 }),
       makeTask('untriaged', { parentId: 'summary' }),
     ]);
     const model = bucketMatrixTasks(file, filters(), TODAY);
 
     expect(ids(model.tray)).toEqual(['untriaged']);
-    expect(ids(model.quadrants[1])).toEqual(['p1']);
-    expect(ids(model.quadrants[2])).toEqual(['milestone']);
-    expect(ids(model.quadrants[4])).toEqual(['p4']);
+    expect(ids(model.quadrants[0])).toEqual(['p0']);
+    expect(ids(model.quadrants[1])).toEqual(['milestone']);
+    expect(ids(model.quadrants[3])).toEqual(['p3']);
     expect(model.leafTotal).toBe(4);
     expect(model.isFiltered).toBe(false);
   });
@@ -196,26 +196,28 @@ describe('bucketMatrixTasks (spec §2.3, §4.3)', () => {
 
   it('treats an out-of-range priority as not triaged instead of crashing', () => {
     // Data that bypassed normalizeFile: an out-of-range value must read as
-    // "not triaged", not index a bucket that does not exist.
+    // "not triaged", not index a bucket that does not exist. 4 was valid under
+    // schemaVersion 1 and must not resurrect as a bucket after the re-base.
     const bad = { ...makeTask('bad'), priority: 7 } as unknown as Task;
-    const model = bucketMatrixTasks(makeFile([bad]), filters(), TODAY);
-    expect(ids(model.tray)).toEqual(['bad']);
+    const stale = { ...makeTask('stale'), priority: 4 } as unknown as Task;
+    const model = bucketMatrixTasks(makeFile([bad, stale]), filters(), TODAY);
+    expect(ids(model.tray)).toEqual(['bad', 'stale']);
   });
 
   it('hides completed tasks unless showDone is on, then sorts them last', () => {
     const file = makeFile([
-      makeTask('done', { priority: 1, progress: 100, end: '2026-01-01' }),
-      makeTask('open', { priority: 1, end: '2026-03-20' }),
+      makeTask('done', { priority: 0, progress: 100, end: '2026-01-01' }),
+      makeTask('open', { priority: 0, end: '2026-03-20' }),
       makeTask('doneUntriaged', { progress: 100 }),
     ]);
     const hidden = bucketMatrixTasks(file, filters(), TODAY);
-    expect(hidden.quadrants[1].map((c) => c.task.id)).toEqual(['open']);
+    expect(hidden.quadrants[0].map((c) => c.task.id)).toEqual(['open']);
     expect(hidden.tray).toEqual([]);
     // leafTotal counts every leaf regardless of filters.
     expect(hidden.leafTotal).toBe(3);
 
     const shown = bucketMatrixTasks(file, filters({ showDone: true }), TODAY);
-    expect(ids(shown.quadrants[1])).toEqual(['open', 'done']);
+    expect(ids(shown.quadrants[0])).toEqual(['open', 'done']);
     expect(ids(shown.tray)).toEqual(['doneUntriaged']);
     // Showing completed tasks is not a "filter" for the summary line.
     expect(shown.isFiltered).toBe(false);
@@ -254,33 +256,33 @@ describe('bucketMatrixTasks (spec §2.3, §4.3)', () => {
 
   it('applies each quadrant its own sort', () => {
     const file = makeFile([
-      makeTask('late', { priority: 3, start: '2026-03-01', end: '2026-03-30' }),
-      makeTask('early', { priority: 3, start: '2026-03-03', end: '2026-03-05' }),
-      makeTask('x', { priority: 4, end: '2026-03-05', progress: 90 }),
-      makeTask('y', { priority: 4, end: '2026-03-30' }),
+      makeTask('late', { priority: 2, start: '2026-03-01', end: '2026-03-30' }),
+      makeTask('early', { priority: 2, start: '2026-03-03', end: '2026-03-05' }),
+      makeTask('x', { priority: 3, end: '2026-03-05', progress: 90 }),
+      makeTask('y', { priority: 3, end: '2026-03-30' }),
     ]);
     const model = bucketMatrixTasks(
       file,
-      filters({ sort: { ...DEFAULT_MATRIX_SORT, 3: 'start' } }),
+      filters({ sort: { ...DEFAULT_MATRIX_SORT, 2: 'start' } }),
       TODAY,
     );
-    // P3 sorts by start date: `late` starts first even though it ends last.
-    expect(ids(model.quadrants[3])).toEqual(['late', 'early']);
-    // P4 keeps the default (end date ascending): the due-soon task comes first.
-    expect(ids(model.quadrants[4])).toEqual(['x', 'y']);
+    // P2 sorts by start date: `late` starts first even though it ends last.
+    expect(ids(model.quadrants[2])).toEqual(['late', 'early']);
+    // P3 keeps the default (end date ascending): the due-soon task comes first.
+    expect(ids(model.quadrants[3])).toEqual(['x', 'y']);
   });
 });
 
 describe('matrixVisibleIds', () => {
-  it('lists cards in reading order: tray first, then P1 → P4', () => {
+  it('lists cards in reading order: tray first, then P0 → P3', () => {
     const file = makeFile([
-      makeTask('q4', { priority: 4 }),
-      makeTask('q1', { priority: 1 }),
+      makeTask('q3', { priority: 3 }),
+      makeTask('q0', { priority: 0 }),
       makeTask('tray', {}),
-      makeTask('q2', { priority: 2 }),
+      makeTask('q1', { priority: 1 }),
     ]);
     const model = bucketMatrixTasks(file, filters(), TODAY);
-    expect(matrixVisibleIds(model)).toEqual(['tray', 'q1', 'q2', 'q4']);
+    expect(matrixVisibleIds(model)).toEqual(['tray', 'q0', 'q1', 'q3']);
   });
 });
 

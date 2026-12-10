@@ -1255,9 +1255,11 @@ export function TaskTable() {
                         {/* priority-matrix spec §3.3: the mark sits after the name
                          * like the child-count chip (shrink-0, no column shift).
                          * Summaries are never triaged, so parents never show it. */}
-                        {node.task.priority && !isParent && activeField !== 'name' && (
-                          <PriorityTag priority={node.task.priority} className="ml-1.5" />
-                        )}
+                        {node.task.priority !== undefined &&
+                          !isParent &&
+                          activeField !== 'name' && (
+                            <PriorityTag priority={node.task.priority} className="ml-1.5" />
+                          )}
                       </div>
                     </div>
                     <div
