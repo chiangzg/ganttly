@@ -10,15 +10,12 @@
  */
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronDown, Cloud, HardDrive, KeyRound, LogIn, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/cn';
 import { buildScopePath } from '@/lib/routing';
-import {
-  officialInstance,
-  useInstanceStore,
-  fetchInstanceDiscovery,
-} from '@/store/useInstanceStore';
+import { scopeDisplayName } from '@/lib/scopeDisplay';
+import { useInstanceStore, fetchInstanceDiscovery } from '@/store/useInstanceStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useScopeStore, type WorkspaceSummary } from '@/store/useScopeStore';
 import { useProjectCatalogStore } from '@/store/useProjectCatalogStore';
@@ -30,6 +27,7 @@ export function WorkspaceSwitcher() {
   const [addOpen, setAddOpen] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const official = useInstanceStore((s) => s.official);
   const customInstances = useInstanceStore((s) => s.customInstances);
   const activeScope = useScopeStore((s) => s.activeScope);
   const workspacesByInstance = useScopeStore((s) => s.workspacesByInstance);
@@ -38,7 +36,7 @@ export function WorkspaceSwitcher() {
   const authByInstance = useAuthStore((s) => s.authByInstance);
   const refresh = useProjectCatalogStore((s) => s.refresh);
 
-  const instances = [officialInstance(), ...customInstances];
+  const instances = useMemo(() => [official, ...customInstances], [official, customInstances]);
   const activeIsLocal = scopeEqual(activeScope, localScope());
 
   const handleSelectScope = async (scope: ScopeRef) => {
@@ -83,9 +81,10 @@ export function WorkspaceSwitcher() {
     }
   };
 
-  const activeLabel = activeIsLocal
-    ? '本地工作区'
-    : (instances.find((i) => i.id === activeScope.instanceId)?.displayName ?? '远端工作区');
+  // Show the active workspace's own name — the same label the checked menu
+  // row displays — falling back to the instance display name while the
+  // workspace list is still loading (user request 2026-12-10).
+  const activeLabel = scopeDisplayName(activeScope, { workspacesByInstance, instances });
 
   return (
     <>
@@ -190,7 +189,7 @@ export function WorkspaceSwitcher() {
 
             <DropdownMenu.Separator className="my-1 h-px bg-border" />
 
-            {authByInstance[officialInstance().id] ? (
+            {authByInstance[official.id] ? (
               <DropdownMenu.Item
                 onSelect={() => navigate('/settings/tokens')}
                 className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm text-fg-muted outline-none hover:bg-bg focus:bg-bg"

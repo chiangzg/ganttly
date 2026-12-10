@@ -44,7 +44,10 @@ async function openAddDialog(page: Page): Promise<void> {
 }
 
 test('a valid discovery document registers the self-hosted instance', async ({ page }) => {
-  await page.route('**/.well-known/ganttly-instance', (route) =>
+  // Host-specific pattern: the app also fetches its own (same-origin)
+  // discovery at startup since 2026-12-10, and that one must hit the real
+  // preview server, not this mock.
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) =>
     route.fulfill({ json: descriptor() }),
   );
   // The credentialed CORS probe — a 401 response means the instance's
@@ -69,7 +72,9 @@ test('a valid discovery document registers the self-hosted instance', async ({ p
 
 test('rejects a non-loopback HTTP URL before any network call', async ({ page }) => {
   let fetched = 0;
-  await page.route('**/.well-known/ganttly-instance', (route) => {
+  // Same host-specific pattern as above — count only the self-hosted server's
+  // discovery reads, not the app's own same-origin startup fetch.
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) => {
     fetched++;
     return route.fulfill({ json: descriptor() });
   });
@@ -85,7 +90,7 @@ test('rejects a non-loopback HTTP URL before any network call', async ({ page })
 });
 
 test('rejects a protocol-incompatible discovery response', async ({ page }) => {
-  await page.route('**/.well-known/ganttly-instance', (route) =>
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) =>
     route.fulfill({ json: descriptor({ protocol: 'something-else' }) }),
   );
 
@@ -98,7 +103,7 @@ test('rejects a protocol-incompatible discovery response', async ({ page }) => {
 });
 
 test('rejects adding when the credentialed CORS probe is blocked', async ({ page }) => {
-  await page.route('**/.well-known/ganttly-instance', (route) =>
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) =>
     route.fulfill({ json: descriptor() }),
   );
   // The instance is reachable but does not allowlist this page's origin —
@@ -121,7 +126,7 @@ test('explains a reachable instance whose discovery response is CORS-blocked', a
   // aborted while the no-cors reachability probe is served, which is exactly
   // what an old ganttly server without open discovery CORS looks like.
   await page.route('http://localhost:9617/**', (route) => route.abort());
-  await page.route('**/.well-known/ganttly-instance', (route) => {
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) => {
     // The CORS-mode discovery read carries our Accept: application/json; the
     // no-cors reachability probe gets the browser-default Accept: */*
     // (sec-fetch-mode is not visible to route interception).
@@ -152,7 +157,7 @@ test('keeps the unreachable-URL message when the host is down', async ({ page })
 });
 
 test('rejects adding an already-registered instance', async ({ page }) => {
-  await page.route('**/.well-known/ganttly-instance', (route) =>
+  await page.route('http://localhost:9617/.well-known/ganttly-instance', (route) =>
     route.fulfill({ json: descriptor() }),
   );
   await page.route('http://localhost:9617/api/v1/me', (route) => route.fulfill({ status: 401 }));

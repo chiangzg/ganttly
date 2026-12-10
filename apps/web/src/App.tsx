@@ -1,5 +1,5 @@
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -22,7 +22,9 @@ import {
   localProjectRef,
   refFromParams,
 } from './lib/routing';
-import { isLocalRef } from './data/projectRef';
+import { resolveDefaultRemoteScope } from './lib/defaultScope';
+import { scopeDisplayName } from './lib/scopeDisplay';
+import { LOCAL_INSTANCE, isLocalRef } from './data/projectRef';
 import { useProjectCatalogStore } from './store/useProjectCatalogStore';
 import { useProjectStore } from './store/useProjectStore';
 import { useInstanceStore } from './store/useInstanceStore';
@@ -32,6 +34,8 @@ import { useScopeStore } from './store/useScopeStore';
 export function App() {
   const init = useProjectCatalogStore((state) => state.init);
   const dirty = useProjectStore((state) => state.dirty);
+
+  useDocumentTitle();
 
   // Consume `?login_error=` during the first render, before any route mounts:
   // OAuth failures land on `/` and RootRedirect/PostLoginRedirect navigate
@@ -50,6 +54,13 @@ export function App() {
     // would then skip initialization forever — leaving the local workspace
     // stuck on "工作区未登录或不可用" until the app is reloaded from `/`.
     if (!useProjectCatalogStore.getState().repo) void init(getRepository());
+    // Sync the built-in instance's label from its discovery descriptor so the
+    // switcher shows the server's real name instead of "ganttly Cloud". Not
+    // in E2E: that world is hermetic by design, and a boot-time fetch to a
+    // missing backend logs a console error that smoke.spec asserts against.
+    if (import.meta.env.VITE_E2E !== '1') {
+      void useInstanceStore.getState().refreshOfficialDisplayName();
+    }
   }, [init]);
 
   useEffect(() => {
@@ -100,6 +111,33 @@ function LegacyProjectRedirect() {
   const { projectId } = useParams();
   if (!projectId) return <Navigate to={buildScopePath(LOCAL_SCOPE)} replace />;
   return <Navigate to={buildProjectPath(localProjectRef(projectId))} replace />;
+}
+
+/**
+ * Keep the browser tab title in sync with the active workspace (user request
+ * 2026-12-10). Shares {@link scopeDisplayName} with the workspace switcher so
+ * the tab title, the switcher button, and the checked menu row always agree.
+ */
+function useDocumentTitle() {
+  const activeScope = useScopeStore((state) => state.activeScope);
+  const workspacesByInstance = useScopeStore((state) => state.workspacesByInstance);
+  const official = useInstanceStore((state) => state.official);
+  const customInstances = useInstanceStore((state) => state.customInstances);
+  const instances = useMemo(() => [official, ...customInstances], [official, customInstances]);
+
+  useEffect(() => {
+    // A remote scope whose workspace list was never fetched this session
+    // (e.g. a deep link straight into a project) has no workspace name yet —
+    // pull the list once; the store update re-renders and the title resolves.
+    if (
+      activeScope.instanceId !== LOCAL_INSTANCE &&
+      !workspacesByInstance[activeScope.instanceId]
+    ) {
+      const instance = useInstanceStore.getState().findInstance(activeScope.instanceId);
+      if (instance) void useScopeStore.getState().loadWorkspaces(instance);
+    }
+    document.title = `${scopeDisplayName(activeScope, { workspacesByInstance, instances })} — ganttly`;
+  }, [activeScope, workspacesByInstance, instances]);
 }
 
 /**
@@ -168,6 +206,15 @@ function PostLoginRedirect({ info }: { info: { instanceId: string; path: string 
   return <FullPageLoading />;
 }
 
+/**
+ * Result of the bare-`/` default-scope probe, cached per page load (user
+ * decision 2026-12-10: with a live remote session the app lands on that
+ * remote workspace; local is only the default when no remote is logged in).
+ * Module-level so re-entering `/` within one page load reuses the decision
+ * instead of probing again; a full reload resets it.
+ */
+let defaultLanding: { kind: 'remote'; path: string } | { kind: 'local' } | null = null;
+
 function RootRedirect() {
   // Post-OAuth redirect takes priority over the normal initial-route logic.
   const loginRedirect = useRef(consumePostLoginRedirect());
@@ -179,6 +226,14 @@ function RootRedirect() {
   const lastActiveRef = useProjectCatalogStore((state) => state.navigation.lastActiveRef);
   const [creatingTestProject, setCreatingTestProject] = useState(false);
   const creatingTestProjectRef = useRef(false);
+  // Lazy-init from the module cache so a cached decision applies instantly.
+  // E2E never probes (hermetic, local-only world) so it counts as resolved.
+  const [defaultScopePath, setDefaultScopePath] = useState<string | null>(
+    defaultLanding?.kind === 'remote' ? defaultLanding.path : null,
+  );
+  const [defaultScopeResolved, setDefaultScopeResolved] = useState(
+    defaultLanding !== null || import.meta.env.VITE_E2E === '1',
+  );
 
   useEffect(() => {
     if (
@@ -196,6 +251,26 @@ function RootRedirect() {
     }
   }, [createProject, projects.length, status]);
 
+  useEffect(() => {
+    // Only the bare `/` entry participates: the URL wins everywhere else, and
+    // within one page load the decision is made exactly once. Skipped in E2E —
+    // that world has no live remote session to restore (and no backend to
+    // probe), so landing local keeps the suite hermetic and fast.
+    if (import.meta.env.VITE_E2E === '1') return;
+    if (status !== 'ready' || creatingTestProject || defaultScopeResolved) return;
+    let cancelled = false;
+    void (async () => {
+      const scope = await resolveDefaultRemoteScope();
+      defaultLanding = scope ? { kind: 'remote', path: buildScopePath(scope) } : { kind: 'local' };
+      if (cancelled) return;
+      if (scope) setDefaultScopePath(buildScopePath(scope));
+      setDefaultScopeResolved(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, creatingTestProject, defaultScopeResolved]);
+
   if (
     status === 'idle' ||
     status === 'loading' ||
@@ -204,6 +279,10 @@ function RootRedirect() {
   ) {
     return <FullPageLoading />;
   }
+  if (defaultScopePath) return <Navigate to={defaultScopePath} replace />;
+  // The probe round is still in flight — keep the loading screen instead of
+  // flashing the local landing before a remote decision may override it.
+  if (!defaultScopeResolved) return <FullPageLoading />;
   // Prefer the last active local project; fall back to the first project.
   const lastLocal =
     lastActiveRef &&

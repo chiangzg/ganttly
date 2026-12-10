@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useScopeStore, type WorkspaceSummary } from '@/store/useScopeStore';
 import type { InstanceConfig } from '@/store/useInstanceStore';
 import { localScope } from '@/data/projectRef';
+import { readLastRemoteScope } from '@/lib/lastRemoteScope';
 
 const official: InstanceConfig = {
   id: 'official',
@@ -14,6 +15,7 @@ describe('useScopeStore', () => {
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
   beforeEach(() => {
+    localStorage.clear();
     useScopeStore.setState({
       activeScope: localScope(),
       workspacesByInstance: {},
@@ -60,6 +62,22 @@ describe('useScopeStore', () => {
       const ok = await useScopeStore.getState().switchScope(localScope(), flush);
       expect(ok).toBe(true);
       expect(flush).not.toHaveBeenCalled();
+    });
+
+    it('remembers a remote scope for the default landing, keeps it across local switches', async () => {
+      await useScopeStore
+        .getState()
+        .switchScope({ instanceId: 'official', workspaceId: 'ws_1' }, async () => {});
+      expect(readLastRemoteScope()).toEqual({ instanceId: 'official', workspaceId: 'ws_1' });
+      // Switching back to local must not clear the memory — the bare `/` entry
+      // still prefers the most recently used remote workspace.
+      await useScopeStore.getState().switchScope(localScope(), async () => {});
+      expect(readLastRemoteScope()).toEqual({ instanceId: 'official', workspaceId: 'ws_1' });
+    });
+
+    it('does not persist the local scope as a landing candidate', async () => {
+      await useScopeStore.getState().switchScope(localScope(), async () => {});
+      expect(readLastRemoteScope()).toBeNull();
     });
   });
 
