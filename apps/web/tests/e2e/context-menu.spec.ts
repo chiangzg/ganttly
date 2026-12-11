@@ -37,7 +37,7 @@ interface StoreApi {
   getState: () => {
     file: {
       tasks: TaskShape[];
-      viewState: { selectedTaskId: string | null; collapsedTaskIds: string[] };
+      viewState: { selectedTaskId: string | null; collapsedTaskIds: string[]; scrollLeft: number };
     };
   };
   setState: (s: { file: Record<string, unknown> }) => void;
@@ -67,7 +67,16 @@ async function injectTasks(page: Page, tasks: TaskShape[]): Promise<void> {
     const store = (window as unknown as { __ganttlyStore?: unknown }).__ganttlyStore as StoreApi;
     if (!store) throw new Error('store not exposed');
     const file = store.getState().file;
-    store.setState({ file: { ...file, tasks: injected } });
+    // Pin scrollLeft to 0: the editor now opens centered on today, which puts
+    // these January fixtures off-screen left — the canvas bar hit-test (used
+    // by the canvas right-click path) would miss them.
+    store.setState({
+      file: {
+        ...file,
+        tasks: injected,
+        viewState: { ...file.viewState, scrollLeft: 0 },
+      },
+    });
   }, tasks);
 }
 

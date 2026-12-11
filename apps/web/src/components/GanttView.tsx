@@ -28,6 +28,7 @@
  *   priority  → TaskTable + PriorityMatrix (priority-matrix spec §4.1)
  * TaskDrawer is a docked flex child of whichever branch is active.
  */
+import { useLayoutEffect } from 'react';
 import { Toolbar } from './Toolbar';
 import { TaskTable } from './TaskTable';
 import { GanttCanvas } from './GanttCanvas';
@@ -40,6 +41,7 @@ import { ContextMenu } from './ContextMenu';
 import { BatchActionBar } from './BatchActionBar';
 import { RemoteUpdateBanner } from './editor/RemoteUpdateBanner';
 import { useViewStore } from '@/store/useViewStore';
+import { jumpToToday } from '@/lib/jumpToToday';
 import { ProjectHeader } from './projects/ProjectHeader';
 import { UndoToastStack } from '@/lib/toast';
 import { useEditorShortcuts } from './useEditorShortcuts';
@@ -52,6 +54,17 @@ export function GanttView() {
   useEditorShortcuts();
   // Subscribe to remote workspace events (spec §11.3); no-op for local scope.
   useRemoteEvents();
+
+  // Land the timeline on today when the editor opens. This component mounts
+  // only once the project is loaded (App gates on loadState==='ready') and
+  // remounts on every project switch, so the jump runs exactly once per
+  // editor load. In-session view switches (task ↔ resource ↔ priority) keep
+  // this component mounted and therefore don't re-jump — the horizontal
+  // position survives the detour (priority-matrix spec §4.4). Layout effect
+  // so the scrollLeft is committed before the first paint (no January flash).
+  useLayoutEffect(() => {
+    jumpToToday();
+  }, []);
 
   return (
     <div className="flex h-full flex-col">

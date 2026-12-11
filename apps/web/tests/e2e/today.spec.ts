@@ -1,16 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /**
- * "今天" button E2E (bug fix: the Today button used to land on the wrong date).
+ * "今天" navigation E2E, two scenarios:
  *
- * Root cause: jumpToToday computed the pixel offset from file.tasks[0]?.start,
- * but the renderer anchors on originDateFor(file) = min(earliest task start,
- * project.startDate ?? '2026-01-05'). When the two diverged the scrolled-to
- * column was off by months (e.g. February instead of July).
+ * 1. Initial editor load lands on today (no click). GanttView mounts with a
+ *    load-time `jumpToToday()` so the timeline opens centered on the red
+ *    today-line instead of the origin (which defaults to '2026-01-05' — i.e.
+ *    January — for a project without tasks/startDate).
+ * 2. The "今天" button keeps working. Root cause of the historical bug: the
+ *    button computed the pixel offset from file.tasks[0]?.start, but the
+ *    renderer anchors on originDateFor(file) = min(earliest task start,
+ *    project.startDate ?? '2026-01-05'); the fix shares the exact same
+ *    originDateFor + centering computation with scenario 1 (lib/jumpToToday.ts).
  *
- * The fix uses the same originDateFor + centers today in the viewport. This
- * test injects a task starting well before today, clicks "今天", and asserts
- * the red today-line lands inside the visible chart viewport.
+ * Both assert the red today-line lands inside the visible chart viewport,
+ * recomputing its viewport-local X with the same formula as the renderer
+ * (dateToPixel(today, origin, zoom) - scrollLeft).
  */
 
 interface FileState {
@@ -21,6 +26,53 @@ interface FileState {
   project: { startDate?: string };
   viewState: { scrollLeft: number; zoom: string };
 }
+
+/** Today-line X in viewport coords + chart viewport width (renderer formula). */
+async function todayLineX(page: Page) {
+  return page.evaluate(() => {
+    const s = (window as unknown as { __ganttlyStore?: unknown }).__ganttlyStore as
+      { getState: () => { file: FileState } } | undefined;
+    const file = s!.getState().file;
+    // Mirror the renderer's originDateFor: min(earliest task, project.startDate ?? '2026-01-05').
+    const fallback = file.project.startDate ?? '2026-01-05';
+    const minStart = file.tasks.reduce(
+      (min, t) => (t.start < min ? t.start : min),
+      file.tasks[0]?.start ?? fallback,
+    );
+    const origin = minStart < fallback ? minStart : fallback;
+    const scrollLeft = file.viewState.scrollLeft;
+    const zoom = file.viewState.zoom;
+    const COLUMN_WIDTH: Record<string, number> = { day: 32, week: 140, month: 120, year: 80 };
+    const DAYS_PER_COLUMN: Record<string, number> = { day: 1, week: 7, month: 30, year: 30 };
+    const pxPerDay = COLUMN_WIDTH[zoom]! / DAYS_PER_COLUMN[zoom]!;
+    const today = new Date();
+    const todayIso = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
+    const [oy, om, od] = origin.split('-').map(Number);
+    const [ty, tm, td] = todayIso.split('-').map(Number);
+    const dayDelta = Math.round(
+      (Date.UTC(ty!, tm! - 1, td!) - Date.UTC(oy!, om! - 1, od!)) / 86_400_000,
+    );
+    const todayPx = dayDelta * pxPerDay;
+    const chartEl = document.querySelector('[data-gantt-chart]') as HTMLElement | null;
+    return {
+      todayX: todayPx - scrollLeft,
+      viewportWidth: chartEl ? chartEl.clientWidth : 800,
+    };
+  });
+}
+
+async function assertTodayVisible(page: Page, message: string) {
+  const { todayX, viewportWidth } = await todayLineX(page);
+  expect(todayX, `${message} [0, ${viewportWidth}]`).toBeGreaterThanOrEqual(0);
+  expect(todayX).toBeLessThanOrEqual(viewportWidth);
+}
+
+test('editor opens with the timeline already on today (no click)', async ({ page }) => {
+  await page.goto('/');
+  // Wait for the store to finish init and the mount-time jump to settle.
+  await page.waitForTimeout(500);
+  await assertTodayVisible(page, 'today line should be inside the viewport on load');
+});
 
 test('今天 button scrolls the viewport so today is visible', async ({ page }) => {
   await page.goto('/');
@@ -63,55 +115,10 @@ test('今天 button scrolls the viewport so today is visible', async ({ page }) 
     });
   });
 
-  // Sanity: scrollLeft starts at 0.
-  const before = await page.evaluate(() => {
-    const store = (window as unknown as { __ganttlyStore?: unknown }).__ganttlyStore as
-      { getState: () => { file: FileState } } | undefined;
-    return store!.getState().file.viewState.scrollLeft;
-  });
-  expect(before).toBe(0);
-
-  // Click the Today button.
+  // Click the Today button (idempotent on top of the load-time jump — it
+  // recomputes today's center from the injected task's origin).
   await page.getByRole('button', { name: '今天' }).click();
 
-  // After the click, the chart's scrollLeft must put today's column within the
-  // visible window. We recompute the today-line's viewport-local X using the
-  // same formula as the renderer (dateToPixel(today, origin, zoom) - scrollLeft)
-  // and assert 0 <= x <= viewportWidth.
-  const { todayX, viewportWidth } = await page.evaluate(() => {
-    const store = (window as unknown as { __ganttlyStore?: unknown }).__ganttlyStore as
-      { getState: () => { file: FileState } } | undefined;
-    const file = store!.getState().file;
-    // Mirror the renderer's originDateFor: min(earliest task, project.startDate ?? '2026-01-05').
-    const fallback = file.project.startDate ?? '2026-01-05';
-    const minStart = file.tasks.reduce(
-      (min, t) => (t.start < min ? t.start : min),
-      file.tasks[0]?.start ?? fallback,
-    );
-    const origin = minStart < fallback ? minStart : fallback;
-    const scrollLeft = file.viewState.scrollLeft;
-    const zoom = file.viewState.zoom;
-    const COLUMN_WIDTH: Record<string, number> = { day: 32, week: 140, month: 120, year: 80 };
-    const DAYS_PER_COLUMN: Record<string, number> = { day: 1, week: 7, month: 30, year: 30 };
-    const pxPerDay = COLUMN_WIDTH[zoom]! / DAYS_PER_COLUMN[zoom]!;
-    const today = new Date();
-    const todayIso = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
-    const [oy, om, od] = origin.split('-').map(Number);
-    const [ty, tm, td] = todayIso.split('-').map(Number);
-    const dayDelta = Math.round(
-      (Date.UTC(ty!, tm! - 1, td!) - Date.UTC(oy!, om! - 1, od!)) / 86_400_000,
-    );
-    const todayPx = dayDelta * pxPerDay;
-    const chartEl = document.querySelector('[data-gantt-chart]') as HTMLElement | null;
-    return {
-      todayX: todayPx - scrollLeft,
-      viewportWidth: chartEl ? chartEl.clientWidth : 800,
-    };
-  });
-
-  expect(
-    todayX,
-    `today line should be inside the viewport [0, ${viewportWidth}]`,
-  ).toBeGreaterThanOrEqual(0);
-  expect(todayX).toBeLessThanOrEqual(viewportWidth);
+  // After the click, today's column must be within the visible window.
+  await assertTodayVisible(page, 'today line should be inside the viewport after click');
 });
