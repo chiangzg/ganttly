@@ -13,9 +13,8 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore, setViewStateCommand } from '@/store/useProjectStore';
 import { useViewStore } from '@/store/useViewStore';
-import { todayISO } from '@/engine/layout';
-import { dateToPixel } from '@/engine/layout';
 import { originDateFor } from '@/engine/scene';
+import { jumpToToday as jumpToTodayNav } from '@/lib/jumpToToday';
 import { ToolbarButton } from './ui/ToolbarButton';
 import { ToolbarDivider } from './ui/ToolbarDivider';
 import { ExportMenu } from './ExportMenu';
@@ -59,35 +58,6 @@ export function Toolbar() {
   const nextUndoLabel = useProjectStore((s) => s.nextUndoLabel());
   const nextRedoLabel = useProjectStore((s) => s.nextRedoLabel());
   const saveState = useProjectStore((s) => s.saveState);
-
-  const jumpToToday = () => {
-    // Use the SAME origin the renderer uses (assembleScene → originDateFor).
-    // The previous code used file.tasks[0]?.start, which diverged from the
-    // renderer's min(earliest task, project.startDate ?? '2026-01-05') and so
-    // the "today" button landed on the wrong column (e.g. February).
-    // Spec §6.5: include the active baseline so Today stays aligned when
-    // comparison extends the chart origin to the left.
-    const activeBaseline = findActiveBaseline(
-      file.baselines,
-      useViewStore.getState().activeBaselineId,
-    );
-    const origin = originDateFor(file, { activeBaseline });
-    const today = todayISO();
-    const px = dateToPixel(today, origin, file.viewState.zoom);
-    // Center today in the chart viewport instead of a fixed -200px offset.
-    // The chart container is the element right of the task table.
-    const chartEl = document.querySelector('[data-gantt-chart]') as HTMLElement | null;
-    const viewportWidth = chartEl ? chartEl.clientWidth : 800;
-    const scrollLeft = Math.max(0, px - viewportWidth / 2);
-    // Direct setState, not dispatch — a "go to today" jump is navigation, not
-    // an undoable edit.
-    useProjectStore.setState({
-      file: {
-        ...file,
-        viewState: { ...file.viewState, scrollLeft },
-      },
-    });
-  };
 
   // Zoom in/out anchored on the VIEWPORT CENTER (plan §4.5). The date under the
   // centre stays at the centre after the zoom change — no drift. These are
@@ -146,7 +116,7 @@ export function Toolbar() {
       <ToolbarGroup aria-label="日期导航">
         <div title={dateNavDisabled ? noTimelineTitle : undefined}>
           <ToolbarButton
-            onClick={jumpToToday}
+            onClick={jumpToTodayNav}
             title={t('toolbar.today')}
             disabled={dateNavDisabled}
           >
