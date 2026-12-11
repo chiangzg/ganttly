@@ -43,6 +43,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Update apt package lists
+        # Runner apt lists can be stale → `playwright install --with-deps`
+        # fails with "Unable to locate package fonts-...". Refresh first.
+        run: sudo apt-get update
+
       - name: Install Playwright browsers
         run: pnpm --filter @ganttly/web exec playwright install --with-deps chromium
 
