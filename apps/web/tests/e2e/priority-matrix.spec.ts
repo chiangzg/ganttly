@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
  *  - §4.5 drag to triage: set, clear, no-op on the same bucket, one card per drag
  *  - §4.4 selection is shared with the task tree, in both directions
  *  - §4.6 double-click / Enter open the drawer, arrows walk the cards
+ *  - the drawer overlays the matrix without shrinking it (2026-12-14 decision)
  *  - §4.8 an open drawer follows a change made from the matrix
  *  - §4.2 assignee filter, "show completed" and the shared search box
  *  - the task tree and the matrix are not drop targets for each other's drags
@@ -338,6 +339,34 @@ test.describe('priority matrix view (priority-matrix spec §4)', () => {
     await card(page, 'p2').focus();
     await page.keyboard.press('Escape');
     await expect(selectedCards(page)).toHaveCount(0);
+  });
+
+  test('opening the drawer overlays the matrix without shrinking it', async ({ page }) => {
+    await openMatrix(page);
+    const matrix = page.locator('[data-priority-matrix]');
+    const drawer = page.locator('aside');
+
+    // User decision 2026-12-14: unlike the canvas views (which absorb the
+    // docked drawer via ResizeObserver redraw), the matrix is DOM flow layout
+    // — the drawer must float above it, keeping the quadrant widths intact.
+    const before = await matrix.boundingBox();
+    await card(page, 'p1').dblclick();
+    await expect(drawer.getByText('编辑任务')).toBeVisible();
+
+    const after = await matrix.boundingBox();
+    expect(Math.abs((before?.width ?? 0) - (after?.width ?? 0))).toBeLessThanOrEqual(2);
+
+    // It floats over the right edge of the content row, not beside it.
+    const drawerBox = await drawer.boundingBox();
+    expect(drawerBox).not.toBeNull();
+    expect((drawerBox!.x + drawerBox!.width) / (page.viewportSize()?.width ?? 0)).toBeGreaterThan(
+      0.99,
+    );
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    const closed = await matrix.boundingBox();
+    expect(Math.abs((after?.width ?? 0) - (closed?.width ?? 0))).toBeLessThanOrEqual(2);
   });
 
   test('§4.8 an open drawer follows a priority change made from the matrix', async ({ page }) => {

@@ -26,7 +26,11 @@
  *   task      → TaskTable + GanttCanvas
  *   resource  → ResourceList + ResourceLoadCanvas
  *   priority  → TaskTable + PriorityMatrix (priority-matrix spec §4.1)
- * TaskDrawer is a docked flex child of whichever branch is active.
+ * TaskDrawer is a docked flex child of whichever branch is active — except in
+ * the priority view, where it floats as an overlay (user decision
+ * 2026-12-14): the canvas views absorb the drawer via ResizeObserver redraw,
+ * but the matrix is DOM flow layout, so a docked drawer would visibly reflow
+ * its quadrants.
  */
 import { useLayoutEffect } from 'react';
 import { Toolbar } from './Toolbar';
@@ -85,10 +89,14 @@ export function GanttView() {
           // priority-matrix spec §4.1: same shape as the task/resource views —
           // the task tree stays, only the right-hand pane changes. TaskDrawer
           // must be mounted in every branch or double-click could not open it.
+          // Here it floats as an overlay (user decision 2026-12-14) so the
+          // matrix keeps its width; z-30 keeps it above BatchActionBar.
           <>
             <TaskTable />
             <PriorityMatrix />
-            <TaskDrawer />
+            <div className="absolute inset-y-0 right-0 z-30 shadow-xl">
+              <TaskDrawer />
+            </div>
           </>
         ) : (
           <>
