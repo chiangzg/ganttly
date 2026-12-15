@@ -15,8 +15,12 @@ export default defineConfig({
   outputDir: './test-results',
   fullyParallel: !CI,
   forbidOnly: CI,
-  retries: CI ? 2 : 0,
-  workers: CI ? 1 : undefined,
+  retries: CI ? 1 : 0,
+  // CI shards the suite 4× (see ci.yml) with 2 workers per shard. The @perf
+  // tests are NOT part of that run: `--grep-invert '@perf'` in CI, and they
+  // execute serially in their own job (--grep '@perf' --workers=1) so CPU
+  // contention cannot skew the frame-timing measurement.
+  workers: CI ? 2 : undefined,
   // Snapshot baselines are platform/browser-agnostic by design (PRD §7.1
   // requires pixel-consistency across macOS/Win/Linux × Chrome/Firefox/Safari).
   // CI generates and enforces a single shared baseline; local runs on other

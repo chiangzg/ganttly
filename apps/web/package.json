@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "pretest:e2e": "VITE_E2E=1 vite build",
+    "test:e2e:list": "playwright test --list",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
