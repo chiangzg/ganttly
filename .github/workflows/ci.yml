@@ -59,11 +59,22 @@ jobs:
           path: apps/web/dist
           retention-days: 7
 
+  # Both Playwright jobs build with VITE_E2E=1 themselves — the plain `pnpm
+  # build` output is NOT usable for e2e (without that flag the preview serves
+  # the app without the e2e store hooks and every test hangs on page load).
+  # Neither needs the quality job's dist, so they run in parallel with
+  # `quality` instead of `needs`ing it.
+  #
+  # The main suite shards 4× (--shard, see the matrix) with 2 workers per
+  # shard. The @perf tests are excluded (--grep-invert) and run in e2e-perf.
   e2e:
-    name: Playwright E2E + screenshot tests
-    needs: quality
+    name: Playwright E2E (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -81,24 +92,103 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build
-        run: pnpm build
-
       - name: Update apt package lists
-        # Runner apt lists can be stale → `playwright install --with-deps`
+        # Runner apt lists can be stale → `playwright install-deps`
         # fails with "Unable to locate package fonts-...". Refresh first.
         run: sudo apt-get update
 
-      - name: Install Playwright browsers
-        run: pnpm --filter @ganttly/web exec playwright install --with-deps chromium
+      - name: Restore Playwright browsers
+        id: pw-browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          # Browser revision tracks the @playwright/test version in the lockfile.
+          key: ${{ runner.os }}-msplaywright-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: Run E2E + screenshots
-        run: pnpm test:e2e
+      - name: Install Playwright browser
+        if: steps.pw-browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @ganttly/web exec playwright install chromium
+
+      - name: Install Playwright system dependencies
+        # Not covered by the browser cache (system libs live outside it).
+        run: pnpm --filter @ganttly/web exec playwright install-deps chromium
+
+      - name: Build test bundle
+        working-directory: apps/web
+        env:
+          VITE_E2E: '1'
+        run: pnpm exec vite build
+
+      - name: Run E2E suite (shard)
+        working-directory: apps/web
+        # @perf tests are excluded here; they measure frame timing and must
+        # not share CPU with parallel workers (see the e2e-perf job).
+        run: pnpm exec playwright test --grep-invert '@perf' --shard=${{ matrix.shard }}/4
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: apps/web/playwright-report
+          retention-days: 14
+
+  # The @perf tests measure per-frame render cost (perf.spec.ts): parallel
+  # workers would contend for CPU and skew the measurement, so they run here
+  # serially instead of forcing the whole suite to workers=1 (which was the
+  # case before 2026-12-15 and made CI 3-4× slower).
+  e2e-perf:
+    name: Playwright perf guard (serial)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9.15.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Update apt package lists
+        run: sudo apt-get update
+
+      - name: Restore Playwright browsers
+        id: pw-browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-msplaywright-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright browser
+        if: steps.pw-browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @ganttly/web exec playwright install chromium
+
+      - name: Install Playwright system dependencies
+        run: pnpm --filter @ganttly/web exec playwright install-deps chromium
+
+      - name: Build test bundle
+        working-directory: apps/web
+        env:
+          VITE_E2E: '1'
+        run: pnpm exec vite build
+
+      - name: Run perf tests (serial, exclusive)
+        working-directory: apps/web
+        run: pnpm exec playwright test --grep '@perf' --workers=1
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-perf
           path: apps/web/playwright-report
           retention-days: 14
